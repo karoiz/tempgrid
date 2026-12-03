@@ -1,0 +1,29 @@
+# Secrets and local configuration
+portal/config.php
+**/config.local.*
+**/secrets.*
+.env
+
+# Data
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# PlatformIO / Arduino
+.pio/
+build/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.codex/
+
+*-pl.*
