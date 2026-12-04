@@ -12,7 +12,7 @@ Lightweight, generic temperature monitoring. Independent **collectors** gather t
 
 - **Portal** (`portal/`) – PHP + SQLite. Accepts samples, keeps history, renders charts, exposes a JSON read endpoint.
 - **Collectors** (`collectors/`) – independent, interchangeable modules. Each one gets temperatures from one kind of source and sends them to the portal. Use one or several at the same time.
-- **Protocol** (`docs/protocol.md`) – the only contract between collectors and the portal: one HTTP request per sample (`?n=<sensor>&t=<°C>&k=<key>`).
+- **Protocol** (`docs/protocol.md`) – the only contract between collectors and the portal: one HTTP request per sample (`?s=<sensor-name>&t=<temperature °C>&k=<api-key>`).
 
 Collectors do not depend on each other or on portal internals – only on the protocol. Adding a new data source means adding a new collector; the portal does not change.
 

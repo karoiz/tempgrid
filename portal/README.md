@@ -32,7 +32,7 @@ Copy the whole folder; `index.php` loads the rest.
    - the database file with the `readings` table.
 
    Nothing is created until you click **Install**; existing files are never overwritten. Afterwards the installer reports what it did and shows a link to the database file, which must return 403. If PHP cannot create the directory, the installer shows shell commands to create it by hand.
-4. Test: `curl "http://your-domain/?n=test-sensor&t=21.5&k=API_KEY"` should return `OK`, and `test-sensor` should appear on the home page.
+4. Test: `curl "http://your-domain/?s=test-sensor&t=21.5&k=API_KEY"` should return `OK`, and `test-sensor` should appear on the home page.
 
 Until the installation is done, samples are answered with `503 ERR setup` (see [docs/protocol.md](../docs/protocol.md)). To install again from scratch, delete the database file.
 

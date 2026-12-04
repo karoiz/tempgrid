@@ -129,7 +129,7 @@ function createChart(canvas, points, isLarge, visibleRangeMs) {
 const cardsContainer = document.getElementById('sensor-cards');
 
 function showEmptyState() {
-  const exampleUrl = location.origin + location.pathname + '?n=test&t=21.5&k=' + KEY_PLACEHOLDER;
+  const exampleUrl = location.origin + location.pathname + '?s=test&t=21.5&k=' + KEY_PLACEHOLDER;
 
   const emptyState = document.createElement('div');
   emptyState.className = 'empty-state';

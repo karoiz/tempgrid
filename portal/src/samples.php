@@ -5,7 +5,26 @@ if (!defined('PORTAL_DIRECTORY')) {
     exit;
 }
 
-/* Store a sample: ?n=<sensor>&t=<temperature>&k=<key>. Order of checks follows the protocol. */
+/* A request carrying any of s, t, k is a sample request; all three are then required. */
+function is_sample_request(): bool {
+    foreach (SAMPLE_PARAMETERS as $parameterName) {
+        if (request_parameter($parameterName) !== null) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function has_all_sample_parameters(): bool {
+    foreach (SAMPLE_PARAMETERS as $parameterName) {
+        if (request_parameter($parameterName) === null) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Store a sample: ?s=<sensor-name>&t=<temperature °C>&k=<api-key>. Order of checks follows the protocol. */
 function handle_store_sample(): void {
     header('Content-Type: text/plain; charset=utf-8');
     header('Cache-Control: no-store');
@@ -15,23 +34,27 @@ function handle_store_sample(): void {
         respond_plain_text(500, 'ERR config');
     }
 
-    $providedKey = (string)($_REQUEST['k'] ?? '');
+    if (!has_all_sample_parameters()) {
+        respond_plain_text(400, 'ERR missing');
+    }
+
+    $providedKey = request_parameter(PARAMETER_KEY);
     if (!hash_equals(API_KEY, $providedKey)) {
         respond_plain_text(403, 'ERR key');
     }
 
-    $sensorName = $_REQUEST['n'];
+    $sensorName = request_parameter(PARAMETER_SENSOR);
     if (!is_valid_sensor_name($sensorName)) {
         respond_plain_text(400, 'ERR name');
     }
 
-    // Accept both a decimal point and a decimal comma ("21.5" and "21,5").
-    $temperatureText = str_replace(',', '.', (string)$_REQUEST['t']);
-    if (!is_numeric($temperatureText)) {
+    $temperatureText = request_parameter(PARAMETER_TEMPERATURE);
+    if (preg_match(TEMPERATURE_PATTERN, $temperatureText) !== 1) {
         respond_plain_text(400, 'ERR temp');
     }
 
-    $temperature = (float)$temperatureText;
+    // Accept both a decimal point and a decimal comma ("21.5" and "21,5").
+    $temperature = (float)str_replace(',', '.', $temperatureText);
     if ($temperature < TEMPERATURE_MIN || $temperature > TEMPERATURE_MAX) {
         respond_plain_text(400, 'ERR range');
     }

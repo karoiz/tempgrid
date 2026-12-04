@@ -30,6 +30,27 @@ function is_api_key_valid(): bool {
     return preg_match(API_KEY_PATTERN, API_KEY) === 1;
 }
 
+/*
+ * Value of a request parameter from the form body (POST) or the query string (GET), or null if absent.
+ * Cookies are never read. A parameter sent as an array (e.g. s[]=x) yields an empty string, which
+ * fails every validation.
+ */
+function request_parameter(string $name): ?string {
+    $value = null;
+    if (array_key_exists($name, $_POST)) {
+        $value = $_POST[$name];
+    } elseif (array_key_exists($name, $_GET)) {
+        $value = $_GET[$name];
+    }
+    if ($value === null) {
+        return null;
+    }
+    if (!is_string($value)) {
+        return '';
+    }
+    return $value;
+}
+
 /* Sends one line of plain text with the given HTTP status and ends the request. */
 function respond_plain_text(int $statusCode, string $line): void {
     http_response_code($statusCode);

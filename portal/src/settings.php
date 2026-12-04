@@ -26,6 +26,13 @@ const SECONDS_PER_DAY = 86400;
 const MILLISECONDS_PER_SECOND = 1000;
 const TEMPERATURE_MIN = -100;
 const TEMPERATURE_MAX = 200;
+// Temperature: optional minus, digits, optionally a decimal point or comma and more digits (e.g. -1,5).
+const TEMPERATURE_PATTERN = '/^-?[0-9]+([.,][0-9]+)?$/';
+// Sample request parameters: one letter each, so collectors send as little text as possible.
+const PARAMETER_SENSOR = 's';
+const PARAMETER_TEMPERATURE = 't';
+const PARAMETER_KEY = 'k';
+const SAMPLE_PARAMETERS = [PARAMETER_SENSOR, PARAMETER_TEMPERATURE, PARAMETER_KEY];
 // Sensor name: lowercase letters and digits, words separated by single hyphens (e.g. home-garage).
 const SENSOR_NAME_PATTERN = '/^[a-z0-9]+(-[a-z0-9]+)*$/';
 const SENSOR_NAME_MAX_LENGTH = 40;

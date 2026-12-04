@@ -3,11 +3,11 @@
  * TempGrid – simple temperature monitoring portal.
  *
  * Store a sample (GET or POST):
- *   https://your-domain/?n=sensor-name&t=21.5&k=API_KEY
+ *   https://your-domain/?s=<sensor-name>&t=<temperature °C>&k=<api-key>
  *
  * Sensor history as JSON:
- *   https://your-domain/?data=sensor-name&days=7       (median-filtered)
- *   https://your-domain/?data=sensor-name&days=7&raw=1 (raw samples)
+ *   https://your-domain/?data=<sensor-name>&days=7       (median-filtered)
+ *   https://your-domain/?data=<sensor-name>&days=7&raw=1 (raw samples)
  *
  * Until the database file exists, the home page shows the installer instead of the charts.
  *
@@ -39,12 +39,13 @@ date_default_timezone_set(TIMEZONE);
 
 // ===================== ROUTING =====================
 
-// 1. Store a sample: ?n=<sensor>&t=<temperature>&k=<key>
-if (isset($_REQUEST['n'], $_REQUEST['t'])) {
+// 1. Store a sample: ?s=<sensor-name>&t=<temperature °C>&k=<api-key>
+//    Short one-letter parameters are for collectors; longer names are for reading data.
+if (is_sample_request()) {
     handle_store_sample();
 }
 
-// 2. Sensor history as JSON: ?data=<sensor>
+// 2. Sensor history as JSON: ?data=<sensor-name>
 if (isset($_GET['data'])) {
     handle_history_request();
 }

@@ -21,7 +21,7 @@ Devices (e.g. a weather station) report to the Tuya cloud. The collector uses a 
 | portal URL, key `k` | as in every collector |
 | Tuya Access ID / Access Secret | cloud project credentials – secrets |
 | data center / region | e.g. Central Europe |
-| mapping | device + data point (+ scale) → sensor name `n` |
+| mapping | device + data point (+ scale) → sensor name `s` |
 
 Credentials are secrets – keep them only in the local config file, never in the repository.
 

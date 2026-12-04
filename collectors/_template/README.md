@@ -24,7 +24,7 @@ Configuration file: `<config.local.…>` (git-ignored; copy from `<config.exampl
 | --- | --- |
 | portal URL | e.g. `https://your-domain/` |
 | key `k` | must match `API_KEY` on the portal |
-| sensor mapping | source identifier → sensor name `n` (see naming rules in [protocol](../../docs/protocol.md)) |
+| sensor mapping | source identifier → sensor name `s` (see naming rules in [protocol](../../docs/protocol.md)) |
 | interval | 10 min (slightly above the portal's minimum interval, 9 min by default) |
 
 ## Running

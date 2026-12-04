@@ -26,7 +26,7 @@ The temperature is one of the device's data points (DP); which DP number and sca
 | --- | --- |
 | portal URL, key `k` | as in every collector |
 | devices | `device_id`, `local_key`, IP, protocol version |
-| mapping | device + DP (+ scale) → sensor name `n` |
+| mapping | device + DP (+ scale) → sensor name `s` |
 | interval | 10 min (slightly above the portal's minimum interval, 9 min by default) |
 
 `local_key` values are secrets – keep them only in the local config file, never in the repository.

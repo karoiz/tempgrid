@@ -5,7 +5,7 @@ if (!defined('PORTAL_DIRECTORY')) {
     exit;
 }
 
-/* Sensor history as JSON: ?data=<sensor>&days=<1..RETENTION_DAYS>[&raw=1]. */
+/* Sensor history as JSON: ?data=<sensor-name>&days=<1..RETENTION_DAYS>[&raw=1]. */
 function handle_history_request(): void {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
