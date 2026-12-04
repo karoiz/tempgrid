@@ -51,6 +51,14 @@ function request_parameter(string $name): ?string {
     return $value;
 }
 
+/*
+ * Lets scripts on other websites read the response (CORS). Only for the public reading endpoints
+ * (?history=, ?latest=): their data is shown on the public page anyway.
+ */
+function allow_cross_origin_reading(): void {
+    header('Access-Control-Allow-Origin: *');
+}
+
 /* Sends one line of plain text (a protocol response) with the given HTTP status and ends the request. */
 function respond_plain_text(int $statusCode, string $line): void {
     http_response_code($statusCode);
@@ -65,7 +73,8 @@ function respond_json(int $statusCode, array $data): void {
     http_response_code($statusCode);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
-    echo json_encode($data);
+    // Unicode (e.g. Polish labels) is written as is, not as \u escapes; both are valid JSON.
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
 }
 

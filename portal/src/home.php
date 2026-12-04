@@ -6,24 +6,6 @@ if (!defined('PORTAL_DIRECTORY')) {
 }
 
 /*
- * Latest sample of every sensor, or of one sensor when $sensorName is given; ordered by name.
- * In SQLite, with MAX(ts) the bare column `temp` comes from the same row as the maximum.
- */
-function load_latest_samples(?string $sensorName): array {
-    if ($sensorName === null) {
-        return database()
-            ->query('SELECT sensor, temp, MAX(ts) AS ts FROM readings GROUP BY sensor ORDER BY sensor')
-            ->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    $query = database()->prepare(
-        'SELECT sensor, temp, MAX(ts) AS ts FROM readings WHERE sensor = ? GROUP BY sensor'
-    );
-    $query->execute([$sensorName]);
-    return $query->fetchAll(PDO::FETCH_ASSOC);
-}
-
-/*
  * Home page data: one card per sensor with its current value and the points of the last 24 hours.
  * All sensors: only those that reported within HIDE_AFTER_DAYS.
  * One selected sensor ($selectedSensorName): shown however long ago it reported.
@@ -46,14 +28,7 @@ function load_sensor_cards(int $now, ?string $selectedSensorName): array {
 
         $lastDayPoints = load_sensor_points($sensorName, $lastDayStart, MEDIAN_FILTER);
 
-        // Current value = last (filtered) point of the last 24 h,
-        // or the raw latest sample if there is nothing in that window.
-        if (count($lastDayPoints) > 0) {
-            $lastPoint = end($lastDayPoints);
-            $currentTemperature = $lastPoint[1];
-        } else {
-            $currentTemperature = round((float)$latestSample['temp'], 2);
-        }
+        $currentTemperature = current_temperature($latestSample, $lastDayPoints);
 
         $cards[] = [
             'name'               => $sensorName,

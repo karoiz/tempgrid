@@ -16,7 +16,7 @@ Copy the whole folder; `index.php` loads the rest.
 | --- | --- |
 | `index.php` | entry point: loads `config.php` and the code, routes each request |
 | `config.example.php` | template for the local `config.php` |
-| `src/` | PHP logic: settings and constants, texts, helpers, paths, database, samples, JSON history, installer, home page |
+| `src/` | PHP logic: settings and constants, texts, helpers, paths, database, samples, history and latest reading, installer, home page |
 | `templates/` | HTML of the home page and the installer |
 | `assets/` | CSS and JavaScript loaded by the browser |
 | `assets/vendor/chart.js/` | Chart.js 4.6.2 (`chart.umd.min.js`), MIT License (`LICENSE.md`) |
@@ -63,7 +63,8 @@ Full protocol, responses and the JSON endpoint: [docs/protocol.md](../docs/proto
 | --- | --- |
 | `/` | one chart card per sensor that reported within `HIDE_AFTER_DAYS` |
 | `/?sensor=<sensor-name>` | only that sensor, however long ago it reported, e.g. to link to it or embed it; an invalid name answers 400, a sensor without data 404 |
-| `/?data=<sensor-name>` | the sensor's history as JSON (see the protocol) |
+| `/?history=<sensor-name>` | the sensor's history as JSON |
+| `/?latest=<sensor-name>` | the sensor's latest reading as JSON, or just the number with `&format=text`; other websites may read it (see "Reading data" in the protocol) |
 
 Clicking a card opens its history for 24 hours, 7 or 30 days.
 

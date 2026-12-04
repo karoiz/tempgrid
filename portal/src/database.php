@@ -115,3 +115,33 @@ function load_sensor_points(string $sensorName, int $fromTimestamp, bool $applyM
     );
     return array_values($pointsInWindow);
 }
+
+/*
+ * Latest sample of every sensor, or of one sensor when $sensorName is given; ordered by name.
+ * In SQLite, with MAX(ts) the bare column `temp` comes from the same row as the maximum.
+ */
+function load_latest_samples(?string $sensorName): array {
+    if ($sensorName === null) {
+        return database()
+            ->query('SELECT sensor, temp, MAX(ts) AS ts FROM readings GROUP BY sensor ORDER BY sensor')
+            ->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    $query = database()->prepare(
+        'SELECT sensor, temp, MAX(ts) AS ts FROM readings WHERE sensor = ? GROUP BY sensor'
+    );
+    $query->execute([$sensorName]);
+    return $query->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/*
+ * Current value of a sensor: the last (filtered) point of the last 24 hours,
+ * or its raw latest sample if there is nothing in that window.
+ */
+function current_temperature(array $latestSample, array $lastDayPoints): float {
+    if (count($lastDayPoints) > 0) {
+        $lastPoint = end($lastDayPoints);
+        return $lastPoint[1];
+    }
+    return round((float)$latestSample['temp'], 2);
+}

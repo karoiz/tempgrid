@@ -315,7 +315,7 @@ function highlightPeriodButton(days) {
 }
 
 async function fetchSensorHistory(sensorName, days, raw) {
-  const parameters = new URLSearchParams({ data: sensorName, days: String(days) });
+  const parameters = new URLSearchParams({ history: sensorName, days: String(days) });
   if (raw) {
     parameters.set('raw', '1');
   }

@@ -5,9 +5,11 @@ if (!defined('PORTAL_DIRECTORY')) {
     exit;
 }
 
-/* Sensor history as JSON: ?data=<sensor-name>&days=<1..RETENTION_DAYS>[&raw=1]. */
+/* Sensor history as JSON: ?history=<sensor-name>&days=<1..RETENTION_DAYS>[&raw=1]. */
 function handle_history_request(): void {
-    $sensorName = $_GET['data'];
+    allow_cross_origin_reading();
+
+    $sensorName = $_GET['history'];
     if (!is_valid_sensor_name($sensorName)) {
         respond_json_error(400, 'name');
     }

@@ -6,8 +6,11 @@
  *   https://your-domain/?s=<sensor-name>&t=<temperature °C>&k=<api-key>
  *
  * Sensor history as JSON:
- *   https://your-domain/?data=<sensor-name>&days=7       (median-filtered)
- *   https://your-domain/?data=<sensor-name>&days=7&raw=1 (raw samples)
+ *   https://your-domain/?history=<sensor-name>&days=7       (median-filtered)
+ *   https://your-domain/?history=<sensor-name>&days=7&raw=1 (raw samples)
+ *
+ * Latest reading (JSON, or just the number with &format=text):
+ *   https://your-domain/?latest=<sensor-name>
  *
  * Until the database file exists, the home page shows the installer instead of the charts.
  *
@@ -32,6 +35,7 @@ require PORTAL_DIRECTORY . '/src/database.php';
 require PORTAL_DIRECTORY . '/src/median.php';
 require PORTAL_DIRECTORY . '/src/samples.php';
 require PORTAL_DIRECTORY . '/src/history.php';
+require PORTAL_DIRECTORY . '/src/latest.php';
 require PORTAL_DIRECTORY . '/src/installer.php';
 require PORTAL_DIRECTORY . '/src/home.php';
 
@@ -46,15 +50,20 @@ if (is_sample_request()) {
     handle_store_sample();
 }
 
-// 2. Sensor history as JSON: ?data=<sensor-name>
-if (isset($_GET['data'])) {
+// 2. Sensor history as JSON: ?history=<sensor-name>
+if (isset($_GET['history'])) {
     handle_history_request();
 }
 
-// 3. Installer, until the database exists.
+// 3. Latest reading as JSON or text: ?latest=<sensor-name>
+if (isset($_GET['latest'])) {
+    handle_latest_request();
+}
+
+// 4. Installer, until the database exists.
 if (!is_portal_installed()) {
     handle_installer();
 }
 
-// 4. Home page with the charts.
+// 5. Home page with the charts.
 handle_home_page();

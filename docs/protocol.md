@@ -20,7 +20,7 @@ http://your-domain/?s=sensor1&t=21.5&k=API_KEY
 
 JSON in the request body is not supported. The server reads parameters only from the URL or from the form, never from cookies.
 
-Parameter names follow one rule: short one-letter names (`s`, `t`, `k`) are for collectors sending samples, so that small devices send as little text as possible; longer, descriptive names (e.g. `data`, `days`) are for reading data from the portal.
+Parameter names follow one rule: short one-letter names (`s`, `t`, `k`) are for collectors sending samples, so that small devices send as little text as possible; longer, descriptive names (e.g. `history`, `latest`, `days`) are for reading data from the portal.
 
 ## Request parameters
 
@@ -144,13 +144,17 @@ bool sendTemp(const char* name, float temp) {
 Invoke-RestMethod "http://your-domain/?s=sensor1&t=21.5&k=API_KEY"
 ```
 
-## Reading data (JSON)
+## Reading data
 
-The history of one sensor is returned by `GET http://your-domain/?data=<sensor-name>&days=<days>`. This address does not require a key.
+Two addresses return data from the portal. They do not require a key, and any website may read them from its own scripts: the responses carry `Access-Control-Allow-Origin: *` (CORS). Without that header the browser would not let a script on another website read the response.
+
+### History of a sensor
+
+`GET http://your-domain/?history=<sensor-name>&days=<days>`
 
 | Parameter | Format | Default |
 | --- | --- | --- |
-| `data` | sensor name (same rules as `s`) | required |
+| `history` | sensor name (same rules as `s`) | required |
 | `days` | number of days back, 1 to `RETENTION_DAYS` (default 90); values outside this range are clamped to it | 7 |
 | `raw` | `1` = raw samples without the median filter | filtered |
 
@@ -161,15 +165,70 @@ Example response (`points` = pairs \[time in ms since 1970-01-01 UTC, temperatur
  "points":[[1793990243000,21.5],[1793990843000,21.4]]}
 ```
 
-Errors are returned as `{"error":"<code>"}`:
+An unknown sensor is not an error here: it returns an empty `points` list.
 
-| HTTP | Body | Meaning |
+### Latest reading of a sensor
+
+`GET http://your-domain/?latest=<sensor-name>`
+
+| Parameter | Format | Default |
 | --- | --- | --- |
-| 400 | `{"error":"name"}` | invalid sensor name |
-| 503 | `{"error":"setup"}` | the portal is not installed yet |
-| 500 | `{"error":"db"}` | database error on the server |
+| `latest` | sensor name (same rules as `s`) | required |
+| `raw` | `1` = the raw latest sample instead of the median-filtered value | filtered |
+| `format` | `json` or `text` | `json` |
 
-An unknown sensor is not an error: it returns an empty `points` list.
+Example response:
+
+```json
+{"sensor":"sensor1","label":"Garage","time":1793990843000,"temperature":21.4,"filtered":true,"stale":false}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `sensor`, `label` | sensor name and its display name (`LABELS` in the portal configuration, otherwise the name) |
+| `time` | time of the latest sample in ms since 1970-01-01 UTC |
+| `temperature` | the value shown on the sensor's card: the last median-filtered point of the last 24 hours, or the latest sample if there is none (with `raw=1`: always the latest sample) |
+| `filtered` | whether `temperature` is median-filtered |
+| `stale` | `true` when the latest sample is older than `STALE_MINUTES` |
+
+With `format=text` the body is just the temperature with a decimal point, e.g. `21.4`, and errors are `ERR <code>` (`text/plain`).
+
+### Errors
+
+Errors are returned as `{"error":"<code>"}` (or `ERR <code>` with `format=text`):
+
+| HTTP | Code | Meaning |
+| --- | --- | --- |
+| 400 | `name` | invalid sensor name |
+| 400 | `format` | unknown `format` (always answered as JSON) |
+| 404 | `sensor` | `?latest=` only: the sensor has no samples |
+| 500 | `db` | database error on the server |
+| 503 | `setup` | the portal is not installed yet |
+
+### Example: temperature on another website
+
+```html
+<p>Garage: <strong id="garage-temperature">…</strong></p>
+<script>
+  async function showGarageTemperature() {
+    const element = document.getElementById('garage-temperature');
+    try {
+      const response = await fetch('https://your-domain/?latest=garage');
+      if (!response.ok) {
+        throw new Error('HTTP ' + response.status);
+      }
+      const latest = await response.json();
+      element.textContent = latest.temperature.toFixed(1) + ' °C' + (latest.stale ? ' (no new data)' : '');
+    } catch (error) {
+      element.textContent = 'unavailable';
+    }
+  }
+  showGarageTemperature();
+  setInterval(showGarageTemperature, 5 * 60 * 1000);
+</script>
+```
+
+A page served over `https://` can only fetch from an `https://` address, so the portal needs HTTPS for this. Another way to show a sensor on a website is to embed its page: `<iframe src="https://your-domain/?sensor=garage" width="600" height="420"></iframe>`.
 
 ## Recommendations for integrators
 

@@ -40,6 +40,9 @@ const SENSOR_NAME_MAX_LENGTH = 40;
 const API_KEY_PATTERN = '/^[A-Za-z0-9]+$/';
 const API_KEY_MIN_LENGTH = 8;
 const DEFAULT_HISTORY_DAYS = 7;
+// Formats of ?latest=<sensor-name>&format=...
+const LATEST_FORMAT_JSON = 'json';
+const LATEST_FORMAT_TEXT = 'text';
 // Expired samples are purged on roughly 1 in this many stored samples.
 const CLEANUP_ONE_IN = 300;
 const DATABASE_BUSY_TIMEOUT_MILLISECONDS = 5000;
