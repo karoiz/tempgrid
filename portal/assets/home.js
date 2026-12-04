@@ -12,6 +12,10 @@ const DEFAULT_DETAIL_DAYS = 7;
 // Time axis: the smallest of these steps that gives at most MAX_TIME_TICKS ticks is used.
 const TIME_TICK_STEPS_MS = [HOUR_MS, 2 * HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS, DAY_MS, 2 * DAY_MS, 7 * DAY_MS];
 const MAX_TIME_TICKS = 16;
+// Points are drawn as dots only up to this many (about 2 days of 10-minute samples);
+// denser charts show just the line, and the point under the cursor is still highlighted.
+const MAX_POINTS_WITH_DOTS = 300;
+const POINT_DOT_RADIUS = 2;
 // Shown in examples instead of the real key; the same in every language.
 const KEY_PLACEHOLDER = 'API_KEY';
 
@@ -141,7 +145,7 @@ function createChart(canvas, points, isLarge, visibleRangeMs) {
     borderColor: accentColor,
     backgroundColor: accentColor,
     borderWidth: isLarge ? 1.5 : 1.2,
-    pointRadius: 2,
+    pointRadius: points.length <= MAX_POINTS_WITH_DOTS ? POINT_DOT_RADIUS : 0,
     pointHoverRadius: 5,
     tension: 0,
     spanGaps: MAX_JOINED_GAP_MS,
@@ -180,6 +184,8 @@ function createChart(canvas, points, isLarge, visibleRangeMs) {
     options: {
       animation: false,
       parsing: false,
+      // Points come from the server sorted by time, so Chart.js can skip its own sorting checks.
+      normalized: true,
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'nearest', axis: 'x', intersect: false },
