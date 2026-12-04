@@ -1,5 +1,6 @@
 # Secrets and local configuration
 portal/config.php
+collectors/tuya-local/config.json
 **/config.local.*
 **/secrets.*
 .env
@@ -27,3 +28,9 @@ Thumbs.db
 .codex/
 
 *-pl.*
+
+# Files written by 'tinytuya wizard' / scan: local keys and cloud credentials
+devices.json
+tinytuya.json
+tuya-raw.json
+snapshot.json

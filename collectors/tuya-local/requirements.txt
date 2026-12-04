@@ -1,0 +1,5 @@
+# Python >= 3.8
+# tinytuya pulls in 'cryptography' by default. On small systems (OpenWrt) install
+# tinytuya with --no-deps and provide AES-GCM via pycryptodomex instead
+# (see README.md). Protocol 3.5 needs AES-GCM: pyaes is NOT sufficient.
+tinytuya>=1.13

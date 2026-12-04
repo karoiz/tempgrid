@@ -1,0 +1,115 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+# SPDX-License-Identifier: AGPL-3.0-only
+# Installs the TempGrid Tuya local collector on Linux with systemd
+# (Debian, Ubuntu, Raspberry Pi OS and similar).
+#
+# Run from the unpacked collector folder:
+#   sudo sh install/install-linux.sh
+#
+# Creates: system user 'tempgrid', /opt/tempgrid/tuya-local (code + venv),
+# /etc/tempgrid/tuya-local.json (config), systemd unit tuya-local-collector.
+# Safe to run again: an existing config is never overwritten.
+# Autostart is never enabled here - that is a deliberate step for the admin
+# (two collectors on one station would fight for its single local connection).
+# When run again as an update, a running collector is restarted with the new
+# code and the autostart setting stays as it was.
+
+set -eu
+
+INSTALL_DIR=/opt/tempgrid/tuya-local
+VENV_DIR=$INSTALL_DIR/venv
+CONFIG_DIR=/etc/tempgrid
+CONFIG_FILE=$CONFIG_DIR/tuya-local.json
+SERVICE_NAME=tuya-local-collector
+SERVICE_USER=tempgrid
+SOURCE_DIR=$(cd "$(dirname "$0")/.." && pwd)
+
+if [ "$(id -u)" != "0" ]; then
+	echo "Run as root (sudo)."
+	exit 1
+fi
+
+if ! command -v systemctl >/dev/null 2>&1; then
+	echo "systemd not found. Install manually - see README.md."
+	exit 1
+fi
+
+# Is the collector running now (i.e. this is an update)?
+WAS_RUNNING=0
+if systemctl is-active --quiet "$SERVICE_NAME"; then
+	WAS_RUNNING=1
+fi
+
+# --- Python with venv ------------------------------------------------------
+if ! python3 -c "import venv, ensurepip" >/dev/null 2>&1; then
+	if command -v apt-get >/dev/null 2>&1; then
+		echo "== installing python3-venv"
+		apt-get update
+		apt-get install -y python3 python3-venv
+	else
+		echo "Python 3 with the 'venv' module is required."
+		exit 1
+	fi
+fi
+
+# --- user and folders ------------------------------------------------------
+if ! id "$SERVICE_USER" >/dev/null 2>&1; then
+	echo "== creating system user $SERVICE_USER"
+	useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+fi
+
+echo "== copying collector to $INSTALL_DIR"
+mkdir -p "$INSTALL_DIR"
+cp "$SOURCE_DIR/tuya_local_collector.py" "$INSTALL_DIR/"
+cp "$SOURCE_DIR/config.example.json" "$INSTALL_DIR/"
+cp "$SOURCE_DIR/requirements.txt" "$INSTALL_DIR/"
+cp "$SOURCE_DIR/README.md" "$INSTALL_DIR/" 2>/dev/null || true
+chmod 755 "$INSTALL_DIR/tuya_local_collector.py"
+
+# --- virtual environment ---------------------------------------------------
+if [ ! -x "$VENV_DIR/bin/python" ]; then
+	echo "== creating virtual environment"
+	python3 -m venv "$VENV_DIR"
+fi
+"$VENV_DIR/bin/pip" install --upgrade pip >/dev/null
+
+echo "== installing tinytuya"
+if ! "$VENV_DIR/bin/pip" install --upgrade -r "$INSTALL_DIR/requirements.txt"; then
+	# Fallback for boards where 'cryptography' cannot be installed:
+	# tinytuya without dependencies + pycryptodomex for AES-GCM.
+	echo "== default install failed, trying tinytuya + pycryptodomex"
+	"$VENV_DIR/bin/pip" install --upgrade --no-deps tinytuya
+	"$VENV_DIR/bin/pip" install --upgrade pycryptodomex
+fi
+
+# --- configuration ---------------------------------------------------------
+mkdir -p "$CONFIG_DIR"
+if [ ! -f "$CONFIG_FILE" ]; then
+	cp "$SOURCE_DIR/config.example.json" "$CONFIG_FILE"
+	echo "== created $CONFIG_FILE from the example - EDIT IT before starting"
+fi
+chown root:"$SERVICE_USER" "$CONFIG_DIR" "$CONFIG_FILE"
+chmod 750 "$CONFIG_DIR"
+chmod 640 "$CONFIG_FILE"
+
+# --- service ---------------------------------------------------------------
+echo "== installing systemd unit $SERVICE_NAME (autostart not changed)"
+cp "$SOURCE_DIR/service/systemd/$SERVICE_NAME.service" "/etc/systemd/system/$SERVICE_NAME.service"
+systemctl daemon-reload
+
+echo "== checking Python modules"
+"$VENV_DIR/bin/python" -c "import tinytuya; print('tinytuya', tinytuya.__version__, '- crypto:', tinytuya.CRYPTOLIB)" 2>&1 | grep -v "^WARN" || true
+
+if [ "$WAS_RUNNING" = "1" ]; then
+	systemctl restart "$SERVICE_NAME"
+	echo
+	echo "Updated and restarted. Autostart was not changed. Logs: journalctl -u $SERVICE_NAME -f"
+else
+	echo
+	echo "Installed, NOT started, autostart OFF. Next steps:"
+	echo "  1. sudo nano $CONFIG_FILE"
+	echo "  2. sudo -u $SERVICE_USER $VENV_DIR/bin/python $INSTALL_DIR/tuya_local_collector.py --config $CONFIG_FILE --check"
+	echo "  3. sudo systemctl start $SERVICE_NAME"
+	echo "  4. sudo systemctl enable $SERVICE_NAME      (start automatically at boot)"
+fi

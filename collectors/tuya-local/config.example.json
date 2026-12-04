@@ -1,0 +1,26 @@
+{
+  "portal": {
+    "url": "http://your-domain/",
+    "api_key": "API_KEY",
+    "timeout_s": 15,
+    "retries": 3,
+    "retry_delay_s": 5,
+    "max_queue_delay_s": 60
+  },
+  "name_prefix": "home-",
+  "gateways": [
+    {
+      "name": "weather-station",
+      "address": "192.168.1.50",
+      "device_id": "bfxxxxxxxxxxxxxxxxxxxx",
+      "local_key": "REPLACE_WITH_LOCAL_KEY",
+      "version": 3.5,
+      "sensors": {
+        "self": "station",
+        "A28816": "garage",
+        "A3D815": "boiler-room",
+        "AB3316": "cellar"
+      }
+    }
+  ]
+}

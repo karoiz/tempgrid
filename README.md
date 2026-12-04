@@ -37,4 +37,6 @@ New collectors start from [`collectors/_template`](collectors/_template/README.m
 
 ## License
 
-[GNU AGPL v3.0](LICENSE). If you run a modified portal as a network service, you must make your changes available to its users.
+Copyright © 2026 Karol Dudek <karoiz@sli.pl>
+
+[AGPL-3.0](LICENSE). If you run a modified portal as a network service, you must make your changes available to its users.

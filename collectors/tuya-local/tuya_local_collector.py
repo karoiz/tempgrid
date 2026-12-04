@@ -1,0 +1,576 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+# SPDX-License-Identifier: AGPL-3.0-only
+"""TempGrid collector: Tuya gateways on the local network -> TempGrid portal.
+
+The collector keeps one persistent TCP connection (Tuya local protocol,
+port 6668) to every configured gateway, e.g. a Wi-Fi weather station with
+wireless 433 MHz sensors. Each sensor is a sub-device identified by a short
+"cid"; every time a sensor transmits, the gateway pushes the new values to
+connected clients. Each pushed temperature is forwarded to the TempGrid
+portal as one HTTP sample, immediately and without filtering.
+
+Tuya Wi-Fi devices without a gateway (e.g. battery thermometers) are not
+supported: they wake up, report to the Tuya cloud and sleep again, so there
+is no local connection to keep. The tuya-cloud collector handles them.
+
+Design rules (see docs/DESIGN.md for the reasoning):
+  * push-only: values cached by the gateway are never re-sent, so a sensor
+    that stops transmitting shows up on the portal as missing data;
+  * every reading is sent, duplicates included (the portal rate-limits);
+  * samples that waited in the queue longer than max_queue_delay_s are
+    dropped, because the portal timestamps samples on arrival;
+  * one connection per gateway - Tuya devices accept very few local
+    clients, so nothing else should talk to the gateway at the same time.
+
+Usage:
+  tuya_local_collector.py [--config FILE] [-v]   run continuously
+  tuya_local_collector.py --check                test gateway connections
+  tuya_local_collector.py --dry-run -v           print readings, send nothing
+"""
+import argparse
+import json
+import os
+import queue
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+
+try:
+    import tinytuya
+except ImportError:
+    tinytuya = None
+
+VERSION = "0.1.0"
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_CONFIG_PATHS = [
+    "/etc/tempgrid/tuya-local.json",
+    os.path.join(SCRIPT_DIR, "config.json"),
+]
+
+# Sensor names accepted by the portal (docs/protocol.md): lowercase letters
+# and digits, words separated by single hyphens, 1-40 characters.
+SENSOR_NAME_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+SENSOR_NAME_MAX_LENGTH = 40
+
+# Portal API key (docs/protocol.md): at least 8 letters and digits.
+API_KEY_PATTERN = re.compile(r"^[A-Za-z0-9]{8,}$")
+
+# Tuya data point ids are small integers, written as strings in messages.
+DATA_POINT_PATTERN = re.compile(r"^[0-9]+$")
+
+# Key used in the "sensors" map for the sensor built into the gateway itself
+# (its messages carry no "cid").
+GATEWAY_SELF_KEY = "self"
+
+# Weather station gateways report temperature in DP 1 as an integer in
+# 0.1 degC, i.e. Tuya scale 1 (value / 10^1). Other gateway models can set
+# their own data point and scale in the config.
+DEFAULT_TEMPERATURE_DP = "1"
+DEFAULT_SCALE = 1
+MAX_SCALE = 3
+DEFAULT_PROTOCOL_VERSION = 3.5
+
+# Temperatures are sent with at most this many decimal places.
+TEMPERATURE_DECIMALS = 2
+
+# tinytuya error code for a single malformed message ("Invalid JSON").
+TINYTUYA_ERR_INVALID_JSON = "900"
+
+HTTPS_URL_PREFIX = "https://"
+
+HTTP_SUCCESS_MIN = 200
+HTTP_SUCCESS_LIMIT = 300
+HTTP_SERVER_ERROR_MIN = 500
+RESPONSE_READ_LIMIT_BYTES = 200
+RESPONSE_LOG_LIMIT_CHARS = 60
+
+PORTAL_DEFAULTS = {
+    "timeout_s": 15,
+    "retries": 3,
+    "retry_delay_s": 5,
+    "max_queue_delay_s": 60,
+}
+RECONNECT_DELAY_MIN_S = 30
+RECONNECT_DELAY_MAX_S = 300
+QUEUE_SIZE = 1000
+
+
+_log_lock = threading.Lock()
+
+
+def log(message):
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # Several threads log at once; keep every line whole.
+    with _log_lock:
+        print(f"{timestamp} {message}", flush=True)
+
+
+def format_temperature(temperature_c):
+    """Text for the portal's 't' parameter: at most TEMPERATURE_DECIMALS
+    decimal places, no trailing zeros (21.5, -7.25, 3)."""
+    text = f"{temperature_c:.{TEMPERATURE_DECIMALS}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    if text == "-0":
+        text = "0"
+    return text
+
+
+def is_number(value):
+    # bool is a subclass of int, but a switch state is not a temperature.
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, (int, float))
+
+
+def is_plain_integer(value):
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, int)
+
+
+# --------------------------------------------------------------------------
+# Configuration
+# --------------------------------------------------------------------------
+
+class ConfigError(Exception):
+    pass
+
+
+def find_config_path(explicit_path):
+    if explicit_path:
+        return explicit_path
+    for candidate in DEFAULT_CONFIG_PATHS:
+        if os.path.exists(candidate):
+            return candidate
+    raise ConfigError("no config file found, tried: " + ", ".join(DEFAULT_CONFIG_PATHS))
+
+
+def read_json_file(path):
+    try:
+        with open(path, encoding="utf-8") as config_file:
+            return json.load(config_file)
+    except OSError as error:
+        raise ConfigError(f"cannot read {path}: {error}")
+    except ValueError as error:
+        raise ConfigError(f"invalid JSON in {path}: {error}")
+
+
+def load_config(path):
+    config = read_json_file(path)
+    if not isinstance(config, dict):
+        raise ConfigError("the config file must contain a JSON object")
+
+    validate_portal(config)
+
+    default_prefix = config.get("name_prefix", "")
+    gateways = config.get("gateways")
+    if not isinstance(gateways, list) or not gateways:
+        raise ConfigError("'gateways' must be a non-empty list")
+
+    # portal name -> label of the gateway that uses it
+    used_names = {}
+    for index, gateway in enumerate(gateways):
+        normalize_gateway(gateway, f"gateway[{index}]", default_prefix, used_names)
+
+    return config
+
+
+def is_ssl_available():
+    # On OpenWrt the 'ssl' module comes from the separate python3-openssl package.
+    try:
+        import ssl  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def validate_portal(config):
+    portal = config.get("portal")
+    if not isinstance(portal, dict) or not portal.get("url"):
+        raise ConfigError("'portal.url' is required")
+
+    uses_https = portal["url"].lower().startswith(HTTPS_URL_PREFIX)
+    if uses_https and not is_ssl_available():
+        raise ConfigError(
+            "'portal.url' uses https://, but Python has no 'ssl' module "
+            "(OpenWrt: apk add python3-openssl)")
+    for key, default_value in PORTAL_DEFAULTS.items():
+        portal.setdefault(key, default_value)
+
+    api_key = portal.get("api_key")
+    if not isinstance(api_key, str) or not API_KEY_PATTERN.match(api_key):
+        raise ConfigError(
+            "'portal.api_key' is required: the portal's API_KEY "
+            "(at least 8 letters and digits)")
+
+
+def normalize_gateway(gateway, default_label, default_prefix, used_names):
+    """Checks one gateway entry and fills in its defaults."""
+    if not isinstance(gateway, dict):
+        raise ConfigError(f"{default_label}: must be a JSON object")
+
+    label = gateway.get("name") or default_label
+    gateway["name"] = label
+    for required_key in ("device_id", "address", "local_key"):
+        if not gateway.get(required_key):
+            raise ConfigError(f"{label}: '{required_key}' is required")
+    gateway.setdefault("version", DEFAULT_PROTOCOL_VERSION)
+    gateway.setdefault("name_prefix", default_prefix)
+
+    gateway.setdefault("temperature_dp", DEFAULT_TEMPERATURE_DP)
+    temperature_dp = str(gateway["temperature_dp"])
+    if not DATA_POINT_PATTERN.match(temperature_dp):
+        raise ConfigError(f"{label}: 'temperature_dp' must be a number, e.g. \"1\"")
+    gateway["temperature_dp"] = temperature_dp
+
+    gateway.setdefault("scale", DEFAULT_SCALE)
+    scale = gateway["scale"]
+    if not is_plain_integer(scale) or scale < 0 or scale > MAX_SCALE:
+        raise ConfigError(f"{label}: 'scale' must be an integer from 0 to {MAX_SCALE}")
+
+    sensors = gateway.get("sensors")
+    if not isinstance(sensors, dict) or not sensors:
+        raise ConfigError(f"{label}: 'sensors' must be a non-empty object (cid -> name)")
+
+    # cid (None = the gateway's own sensor) -> portal name
+    normalized_sensors = {}
+    for cid, short_name in sensors.items():
+        full_name = portal_sensor_name(gateway, short_name, used_names)
+        if cid == GATEWAY_SELF_KEY:
+            normalized_sensors[None] = full_name
+        else:
+            normalized_sensors[cid.upper()] = full_name
+    gateway["sensors"] = normalized_sensors
+
+
+def portal_sensor_name(gateway, short_name, used_names):
+    """Returns prefix + short_name after checking it against the portal's
+    naming rules and against names already used in this config."""
+    label = gateway["name"]
+    if not isinstance(short_name, str):
+        raise ConfigError(f"{label}: sensor names must be strings, got {short_name!r}")
+
+    full_name = gateway["name_prefix"] + short_name
+    is_too_long = len(full_name) > SENSOR_NAME_MAX_LENGTH
+    if is_too_long or not SENSOR_NAME_PATTERN.match(full_name):
+        raise ConfigError(
+            f"{label}: invalid portal name '{full_name}' (allowed: lowercase letters "
+            f"and digits, words separated by single hyphens, 1-{SENSOR_NAME_MAX_LENGTH} chars)")
+    if full_name in used_names:
+        raise ConfigError(
+            f"{label}: portal name '{full_name}' already used by {used_names[full_name]}")
+
+    used_names[full_name] = label
+    return full_name
+
+
+# --------------------------------------------------------------------------
+# TempGrid portal
+# --------------------------------------------------------------------------
+
+class PortalClient:
+    """Sends single samples using the portal protocol (docs/protocol.md)."""
+
+    def __init__(self, portal_config):
+        self.url = portal_config["url"]
+        self.api_key = portal_config["api_key"]
+        self.timeout = portal_config["timeout_s"]
+        self.retries = portal_config["retries"]
+        self.retry_delay = portal_config["retry_delay_s"]
+
+    def build_url(self, sensor_name, temperature_c):
+        parameters = {
+            "s": sensor_name,
+            "t": format_temperature(temperature_c),
+            "k": self.api_key,
+        }
+        separator = "&" if "?" in self.url else "?"
+        return self.url + separator + urllib.parse.urlencode(parameters)
+
+    def send_sample(self, sensor_name, temperature_c):
+        """Returns (accepted, detail). The HTTP status decides: 2xx (OK or
+        OK skipped) = accepted, 5xx = retried, 4xx = rejected at once."""
+        request_url = self.build_url(sensor_name, temperature_c)
+
+        for attempt in range(1, self.retries + 1):
+            is_last_attempt = attempt == self.retries
+            try:
+                with urllib.request.urlopen(request_url, timeout=self.timeout) as response:
+                    status = response.status
+                    body = response.read(RESPONSE_READ_LIMIT_BYTES)
+            except urllib.error.HTTPError as error:
+                status = error.code
+                body = error.read(RESPONSE_READ_LIMIT_BYTES)
+            except Exception as error:
+                # Timeout, refused connection, DNS failure: retry.
+                if is_last_attempt:
+                    return False, f"no connection ({error})"
+                time.sleep(self.retry_delay)
+                continue
+
+            body_text = body.decode("utf-8", "replace").strip()
+            first_line = body_text.splitlines()[0][:RESPONSE_LOG_LIMIT_CHARS] if body_text else ""
+
+            if HTTP_SUCCESS_MIN <= status < HTTP_SUCCESS_LIMIT:
+                return True, first_line
+
+            # HTTP 5xx ("ERR db", "ERR setup", ...) is temporary: retry.
+            if status >= HTTP_SERVER_ERROR_MIN and not is_last_attempt:
+                time.sleep(self.retry_delay)
+                continue
+
+            # HTTP 400/403 ("ERR key", "ERR name", ...): retrying cannot help.
+            return False, f"HTTP {status} {first_line!r}"
+
+        return False, "retries exhausted"
+
+
+class SampleSender(threading.Thread):
+    """Single worker that delivers queued samples, so a slow portal
+    never blocks reading from the gateways."""
+
+    def __init__(self, portal_client, max_queue_delay, verbose, dry_run):
+        super().__init__(name="sender", daemon=True)
+        self.portal = portal_client
+        self.max_queue_delay = max_queue_delay
+        self.verbose = verbose
+        self.dry_run = dry_run
+        self.samples = queue.Queue(maxsize=QUEUE_SIZE)
+        self.failing_sensors = set()
+        self.name_width = 20
+
+    def submit(self, sensor_name, temperature_c):
+        sample = (time.monotonic(), sensor_name, temperature_c)
+        try:
+            self.samples.put_nowait(sample)
+        except queue.Full:
+            # The portal has been unreachable for a long time; these samples
+            # would be too old to send anyway.
+            pass
+
+    def describe(self, sensor_name, temperature_c):
+        return f"{sensor_name:<{self.name_width}} {format_temperature(temperature_c):>6} C"
+
+    def run(self):
+        dropped_count = 0
+        while True:
+            queued_at, sensor_name, temperature_c = self.samples.get()
+
+            waited = time.monotonic() - queued_at
+            if waited > self.max_queue_delay:
+                dropped_count += 1
+                continue
+            if dropped_count:
+                log(f"dropped {dropped_count} late samples (portal was unreachable)")
+                dropped_count = 0
+
+            if self.dry_run:
+                log(f"dry-run {self.describe(sensor_name, temperature_c)}")
+                continue
+
+            accepted, detail = self.portal.send_sample(sensor_name, temperature_c)
+            if accepted:
+                recovered = sensor_name in self.failing_sensors
+                if self.verbose or recovered:
+                    log(f"sent    {self.describe(sensor_name, temperature_c)}  {detail}")
+                self.failing_sensors.discard(sensor_name)
+            else:
+                log(f"FAILED  {self.describe(sensor_name, temperature_c)}  {detail}")
+                self.failing_sensors.add(sensor_name)
+
+
+# --------------------------------------------------------------------------
+# Tuya gateway
+# --------------------------------------------------------------------------
+
+def open_gateway(gateway_config):
+    return tinytuya.Device(
+        gateway_config["device_id"],
+        gateway_config["address"],
+        gateway_config["local_key"],
+        version=gateway_config["version"],
+        persist=True,
+    )
+
+
+class GatewayListener(threading.Thread):
+    """Keeps a persistent connection to one gateway and turns its push
+    messages into samples."""
+
+    def __init__(self, gateway_config, sender, verbose):
+        super().__init__(name=gateway_config["name"], daemon=True)
+        self.config = gateway_config
+        self.label = gateway_config["name"]
+        self.sensors = gateway_config["sensors"]
+        self.temperature_dp = gateway_config["temperature_dp"]
+        self.divisor = 10 ** gateway_config["scale"]
+        self.sender = sender
+        self.verbose = verbose
+        self.reported_unknown = set()
+        self.reconnect_delay = RECONNECT_DELAY_MIN_S
+
+    def run(self):
+        while True:
+            try:
+                self.listen()
+            except Exception as error:
+                delay = self.reconnect_delay
+                log(f"{self.label}: disconnected ({error}), retry in {delay} s")
+                time.sleep(delay)
+                # Back off: a struggling gateway recovers better when it is
+                # not hammered with new connection attempts.
+                self.reconnect_delay = min(delay * 2, RECONNECT_DELAY_MAX_S)
+
+    def listen(self):
+        device = open_gateway(self.config)
+
+        # The status call only verifies the connection. Its values are cached
+        # by the gateway and are intentionally NOT forwarded as samples.
+        status = device.status()
+        if not status or "dps" not in status:
+            raise ConnectionError(f"no valid status: {status}")
+        log(f"{self.label}: connected to {self.config['address']}")
+        self.reconnect_delay = RECONNECT_DELAY_MIN_S
+
+        while True:
+            message = device.receive()
+            if not message:
+                device.heartbeat()
+                continue
+            self.handle_message(message)
+
+    def handle_message(self, message):
+        if "Error" in message:
+            if str(message.get("Err")) == TINYTUYA_ERR_INVALID_JSON:
+                # A single malformed message is not a broken connection.
+                return
+            raise ConnectionError(message["Error"])
+
+        data = message.get("data") or {}
+        data_points = data.get("dps") or message.get("dps")
+        if data_points:
+            self.handle_data_points(data.get("cid"), data_points)
+
+    def handle_data_points(self, cid, data_points):
+        if cid is not None:
+            cid = cid.upper()
+        shown_cid = cid or GATEWAY_SELF_KEY
+
+        if self.verbose:
+            log(f"{self.label}: reading {shown_cid} {data_points}")
+
+        if self.temperature_dp not in data_points:
+            # Humidity / battery only - the portal accepts temperature only.
+            return
+
+        raw_value = data_points[self.temperature_dp]
+        if not is_number(raw_value):
+            return
+        temperature_c = raw_value / self.divisor
+
+        sensor_name = self.sensors.get(cid)
+        if sensor_name is None:
+            if cid not in self.reported_unknown:
+                self.reported_unknown.add(cid)
+                log(f"{self.label}: unknown sensor cid={shown_cid} "
+                    f"({format_temperature(temperature_c)} C) - add it to 'sensors' to forward it")
+            return
+
+        self.sender.submit(sensor_name, temperature_c)
+
+
+def check_gateways(config):
+    """Connects to every gateway once and prints its status. Exit code 0
+    only if all gateways answered."""
+    all_ok = True
+    for gateway in config["gateways"]:
+        label = f"{gateway['name']} ({gateway['address']})"
+        try:
+            status = open_gateway(gateway).status()
+        except Exception as error:
+            status = {"Error": str(error)}
+        if status and "dps" in status:
+            print(f"OK    {label}: {status['dps']}")
+        else:
+            all_ok = False
+            print(f"FAIL  {label}: {status}")
+    return 0 if all_ok else 1
+
+
+# --------------------------------------------------------------------------
+# Entry point
+# --------------------------------------------------------------------------
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(
+        description="TempGrid collector for Tuya gateways (local LAN API).")
+    parser.add_argument("-c", "--config",
+                        help="config file (default: /etc/tempgrid/tuya-local.json, "
+                             "then config.json next to this script)")
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="log every reading and every sent sample")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="read the gateways but do not send anything to the portal")
+    parser.add_argument("--check", action="store_true",
+                        help="connect to every gateway once, print status and exit")
+    parser.add_argument("--version", action="version", version=VERSION)
+    return parser.parse_args()
+
+
+def main():
+    arguments = parse_arguments()
+
+    if tinytuya is None:
+        sys.exit("Python module 'tinytuya' is not installed (see README.md).")
+
+    try:
+        config_path = find_config_path(arguments.config)
+        config = load_config(config_path)
+    except ConfigError as error:
+        sys.exit(f"Configuration error: {error}")
+
+    if arguments.check:
+        sys.exit(check_gateways(config))
+
+    portal_config = config["portal"]
+    sender = SampleSender(
+        PortalClient(portal_config),
+        portal_config["max_queue_delay_s"],
+        arguments.verbose,
+        arguments.dry_run,
+    )
+
+    all_names = []
+    for gateway in config["gateways"]:
+        all_names.extend(gateway["sensors"].values())
+    sender.name_width = max(len(name) for name in all_names)
+
+    gateway_count = len(config["gateways"])
+    mode = " (dry-run)" if arguments.dry_run else ""
+    log(f"start v{VERSION}{mode}: config {config_path}, {gateway_count} gateway(s), "
+        f"{len(all_names)} sensor(s), portal {portal_config['url']}")
+
+    sender.start()
+    listeners = []
+    for gateway in config["gateways"]:
+        listeners.append(GatewayListener(gateway, sender, arguments.verbose))
+    for listener in listeners:
+        listener.start()
+
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        log("stopped")
+
+
+if __name__ == "__main__":
+    main()

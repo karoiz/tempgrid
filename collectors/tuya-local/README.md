@@ -1,36 +1,375 @@
-# Collector: tuya-local
+# tuya-local - TempGrid collector for Tuya gateways on the local network
 
-Reads temperatures from Tuya devices (e.g. weather stations, thermometers) directly on the local network – without the Tuya cloud – and sends them to the portal.
+Reads temperatures from Tuya gateways **directly over the local network**
+(Tuya local protocol through [tinytuya](https://github.com/jasonacox/tinytuya),
+no cloud) and forwards every reading to the TempGrid portal. Preferred host:
+an OpenWrt router, so no extra hardware is needed; any Linux machine in the
+same LAN (mini PC, Raspberry Pi) works too.
 
-> **Status:** planned.
+A typical gateway is a Wi-Fi weather station with several wireless 433 MHz
+temperature/humidity sensors. Each sensor is a sub-device identified by a
+short `cid` (e.g. `A28816`). Whenever a sensor transmits (about every
+5 minutes), the station pushes the new values to connected local clients -
+this collector is such a client.
 
-## Data source
+```
+ 433 MHz sensors ))) Tuya station  --TCP 6668-->  tuya_local_collector.py  --HTTP-->  TempGrid portal
+                     (gateway)      (push msgs)   (OpenWrt / RPi / Linux)   s,t,k     (your-domain)
+```
 
-Tuya devices speak a local protocol on the LAN. To talk to a device you need its:
+Tuya Wi-Fi devices without a gateway, such as battery-powered Wi-Fi
+thermometers, are **not supported**: they wake up, send a measurement to the
+Tuya cloud and sleep again, so there is no local connection to keep. Use the
+`tuya-cloud` collector for them.
 
-- `device_id`
-- `local_key` (device encryption key, obtained once, e.g. via the Tuya IoT Platform or a tool such as `tinytuya wizard`)
-- IP address (preferably a fixed DHCP lease)
-- protocol version (3.1 / 3.3 / 3.4 / 3.5)
+## Features
 
-The temperature is one of the device's data points (DP); which DP number and scale (e.g. value ÷ 10) depends on the model.
+- Persistent local connection to one or **many gateways** at once.
+- Sensors identified by `cid`; each mapped to a portal sensor name.
+- Temperature data point and scale can be set per gateway in the config.
+- **Every reading is forwarded immediately**; nothing is cached or re-sent,
+  so a sensor that stops transmitting is visible on the portal right away.
+- Sending runs in a separate thread - a slow portal never blocks reading.
+- Retries per the portal protocol; late samples are dropped instead of being
+  stored with a wrong timestamp.
+- Reconnects with growing back-off (30 s ... 300 s).
+- Small footprint: runs on an OpenWrt router (Python + tinytuya take about 10 MB of flash).
+- Diagnostic modes: `--check`, `--dry-run`, `-v`.
 
-## Platform and requirements
+## Requirements
 
-- Runs on: any always-on machine in the same LAN as the devices (Debian, Raspberry Pi, …)
-- Language / library: to be decided (Python + `tinytuya` is a common choice)
+- Python 3.8+ with `tinytuya` and an AES-GCM library (`cryptography` or
+  `pycryptodomex`); protocol 3.5 does not work with `pyaes`.
+- Every gateway reachable over TCP port 6668 from the machine running the
+  collector (same LAN, or routed with that port allowed).
+- The **device id** and **local key** of every gateway (see *Getting the
+  gateway keys*).
+- A TempGrid portal URL and its `API_KEY`.
+
+Tested with Wi-Fi weather stations. A Tuya Zigbee gateway should work the
+same way with `temperature_dp` and `scale` set for its sensors, but this has
+not been tested yet.
+
+## Files
+
+| Path | Purpose |
+|---|---|
+| `tuya_local_collector.py` | the collector |
+| `config.example.json` | configuration template |
+| `requirements.txt` | Python dependencies (Linux / Raspberry Pi) |
+| `tools/list_sensors.py` | PC tool: lists the sensors of a gateway (cid, values, Tuya names), prints a `sensors` block |
+| `tools/log_interval_stats.py` | per-sensor reporting-interval statistics from a verbose log |
+| `service/openwrt/tuya-local-collector` | procd init script |
+| `service/systemd/tuya-local-collector.service` | systemd unit |
+| `install/install-openwrt.sh` | installer for OpenWrt |
+| `install/install-linux.sh` | installer for Debian / Ubuntu / Raspberry Pi OS |
+| `docs/DESIGN.md` | design decisions, integration contract, observed device behaviour |
 
 ## Configuration
 
-| Setting | Meaning |
-| --- | --- |
-| portal URL, key `k` | as in every collector |
-| devices | `device_id`, `local_key`, IP, protocol version |
-| mapping | device + DP (+ scale) → sensor name `s` |
-| interval | 10 min (slightly above the portal's minimum interval, 9 min by default) |
+The collector looks for its config in this order: `--config FILE`,
+`/etc/tempgrid/tuya-local.json`, `config.json` next to the script.
 
-`local_key` values are secrets – keep them only in the local config file, never in the repository.
+```json
+{
+  "portal": {
+    "url": "http://your-domain/",
+    "api_key": "API_KEY",
+    "timeout_s": 15,
+    "retries": 3,
+    "retry_delay_s": 5,
+    "max_queue_delay_s": 60
+  },
+  "name_prefix": "home-",
+  "gateways": [
+    {
+      "name": "weather-station",
+      "address": "192.168.1.50",
+      "device_id": "bfxxxxxxxxxxxxxxxxxxxx",
+      "local_key": "REPLACE_WITH_LOCAL_KEY",
+      "version": 3.5,
+      "sensors": {
+        "self": "station",
+        "A28816": "garage",
+        "A3D815": "boiler-room",
+        "AB3316": "cellar"
+      }
+    }
+  ]
+}
+```
 
-## Testing
+| Key | Default | Meaning |
+|---|---|---|
+| `portal.url` | required | portal address; samples are sent as `GET url?s=NAME&t=TEMP&k=API_KEY` |
+| `portal.api_key` | required | the portal's `API_KEY` (at least 8 letters and digits); until the placeholder is replaced the collector does not start |
+| `portal.timeout_s` | 15 | HTTP timeout per request |
+| `portal.retries` | 3 | attempts on timeout / network error / HTTP 5xx |
+| `portal.retry_delay_s` | 5 | pause between attempts |
+| `portal.max_queue_delay_s` | 60 | samples waiting longer than this are dropped (portal timestamps on arrival) |
+| `name_prefix` | `""` | prepended to every sensor name; can be overridden per gateway |
+| `gateways[].name` | `gateway[i]` | label used in logs |
+| `gateways[].address` | required | gateway IP address (use a static DHCP lease) |
+| `gateways[].device_id` | required | Tuya device id of the gateway |
+| `gateways[].local_key` | required | Tuya local key of the gateway |
+| `gateways[].version` | 3.5 | Tuya protocol version (from `tinytuya scan`) |
+| `gateways[].name_prefix` | global | prefix for this gateway's sensors |
+| `gateways[].sensors` | required | map `cid -> name`; key `self` = sensor built into the gateway |
+| `gateways[].temperature_dp` | `"1"` | data point holding the temperature in the sensor messages |
+| `gateways[].scale` | 1 | Tuya scale of the temperature: degC = raw value / 10^scale (scale 1: `215` = 21.5 degC) |
 
-Read one device, send the value to `test-tuya-local` and check that the portal answers `OK`.
+The defaults of `temperature_dp` and `scale` fit the weather stations; change
+them only for other gateway models.
+
+Rules:
+- Final portal name = prefix + name. Portal naming rules (see
+  [protocol](../../docs/protocol.md)): lowercase letters `a-z` and digits,
+  words separated by single hyphens, 1-40 characters (`home-garage`).
+  Names must be unique across all gateways; the collector refuses to start
+  otherwise.
+- Sensors not listed in `sensors` are ignored; the first reading of each such
+  `cid` is logged once (`unknown sensor cid=...`), which is how new sensors
+  are discovered.
+- Every reading received is forwarded. The portal stores at most one sample
+  per sensor per `MIN_INTERVAL_MINUTES` (9 min by default) and answers the
+  rest with `OK skipped`. To keep more samples, lower that portal setting;
+  the collector needs no change.
+- The config holds the local keys and the portal key: keep it readable by
+  root / the service user only.
+
+## Getting the gateway keys
+
+Done once, on a PC:
+
+1. `pip install tinytuya`
+2. Create a free Cloud project on <https://iot.tuya.com>, link your Smart Life /
+   Tuya app account to it (Devices -> Link App Account, scan the QR code).
+3. `python -m tinytuya wizard` - writes `devices.json` with the device id and
+   local key of every device, including the gateway's sensors (`node_id`).
+4. `python -m tinytuya scan` - shows the gateway IP and protocol version.
+
+The local key changes **only** when the gateway is paired again in the app
+(e.g. after moving it to a different Wi-Fi network). The sensor `cid` values
+never change, not even after a battery change.
+
+## Finding the sensor cids
+
+The stations do not report their sensor list over the local API, so use one of:
+
+- `tools/list_sensors.py` on the PC, in the folder with `devices.json`:
+  ```sh
+  python tools/list_sensors.py --config config.json --listen 600
+  ```
+  Prints a table (cid, Tuya name, last temperature/humidity/battery) and a
+  ready `"sensors": {...}` block. `--listen 600` additionally waits 10 minutes
+  for sensors to transmit, which works without any cloud files.
+
+  The tool connects to the station, so it needs its `address`, `device_id`,
+  `local_key` and `version`: from the config (the first gateway, or
+  `--gateway NAME`), or given directly without a config:
+  ```sh
+  python tools/list_sensors.py --address 192.168.1.50 --id DEVICE_ID --key LOCAL_KEY --listen 600
+  ```
+  Stop the running collector first - the station accepts only one local
+  connection at a time.
+- Run the collector with `-v --dry-run` and read the `unknown sensor cid=...`
+  and `reading ...` lines.
+
+## Installation - OpenWrt
+
+Requires OpenWrt 25.x or newer (apk package manager); developed on 25.x with
+Python 3.13. Plan for about 20 MB of free flash (`df -h /overlay`): the
+installation needs about 17 MB while it runs and leaves about 10 MB.
+
+### Automatic installation
+
+```sh
+# on the PC: copy the folder to the router (dropbear needs -O)
+scp -O -r tuya-local root@ROUTER:/tmp/
+
+# on the router
+cd /tmp/tuya-local
+sh install/install-openwrt.sh            # add --keep-pip to keep pip (~7 MB more)
+vi /etc/tempgrid/tuya-local.json
+python3 /opt/tempgrid/tuya-local/tuya_local_collector.py --check
+/etc/init.d/tuya-local-collector start
+sleep 5; logread -e tuya_local_collector   # should end with 'connected to ...'
+/etc/init.d/tuya-local-collector enable    # start automatically at boot
+```
+
+The installer installs `python3-light python3-logging python3-urllib
+python3-openssl python3-codecs python3-cryptodomex python3-pip`, then `tinytuya` via `pip --no-deps` (its
+default `cryptography` dependency is too heavy for a router), copies the
+collector to `/opt/tempgrid/tuya-local/`, creates the config (if missing),
+adds `/etc/tempgrid/` to `/etc/sysupgrade.conf`, installs the procd service and
+finally removes pip again (with `--keep-pip` it stays).
+
+The installer neither starts the collector nor enables its autostart - both
+are deliberate steps, so that two collectors never end up fighting for one
+station's single local connection. Running the installer again updates the
+collector: if it was running, it is restarted with the new code; the
+autostart setting stays as it was.
+
+Service control: `/etc/init.d/tuya-local-collector start|stop|restart|reload`.
+To log every reading, set `EXTRA_ARGS="-v"` in the init script.
+
+### Manual installation
+
+```sh
+apk add python3-light python3-logging python3-urllib python3-openssl python3-codecs python3-cryptodomex python3-pip
+pip3 install --no-deps tinytuya          # add --break-system-packages if pip asks
+mkdir -p /opt/tempgrid/tuya-local /etc/tempgrid
+cp tuya_local_collector.py /opt/tempgrid/tuya-local/
+chmod 755 /opt/tempgrid/tuya-local/tuya_local_collector.py
+cp config.example.json /etc/tempgrid/tuya-local.json && chmod 600 /etc/tempgrid/tuya-local.json
+echo "/etc/tempgrid/" >> /etc/sysupgrade.conf
+cp service/openwrt/tuya-local-collector /etc/init.d/ && chmod 755 /etc/init.d/tuya-local-collector
+/etc/init.d/tuya-local-collector enable   # start automatically at boot
+apk del python3-pip                      # optional: frees ~7 MB
+```
+
+### Uninstall
+
+```sh
+/etc/init.d/tuya-local-collector disable
+/etc/init.d/tuya-local-collector stop
+rm /etc/init.d/tuya-local-collector
+rm -r /opt/tempgrid/tuya-local /etc/tempgrid/tuya-local.json
+sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf
+```
+
+## Installation - Linux (systemd)
+
+For Debian, Ubuntu, Raspberry Pi OS and similar systems with systemd.
+Nothing Pi-specific is needed; on 32-bit boards `pip` takes prebuilt wheels
+from piwheels.
+
+### Automatic installation
+
+```sh
+# on the PC: copy the folder to the machine
+scp -r tuya-local USER@HOST:/tmp/
+ssh USER@HOST
+
+# on the machine
+cd /tmp/tuya-local
+sudo sh install/install-linux.sh
+sudo nano /etc/tempgrid/tuya-local.json
+sudo -u tempgrid /opt/tempgrid/tuya-local/venv/bin/python \
+    /opt/tempgrid/tuya-local/tuya_local_collector.py --config /etc/tempgrid/tuya-local.json --check
+sudo systemctl start tuya-local-collector
+journalctl -u tuya-local-collector -f      # Ctrl+C when the station is connected
+sudo systemctl enable tuya-local-collector # start automatically at boot
+```
+
+The installer:
+
+- installs `python3-venv` if it is missing,
+- creates the system user `tempgrid`,
+- copies the collector to `/opt/tempgrid/tuya-local/` and creates a virtual
+  environment in `venv/` with the requirements; if `cryptography` cannot be
+  installed, it falls back to `tinytuya --no-deps` + `pycryptodomex`,
+- creates `/etc/tempgrid/tuya-local.json` from the example (if missing),
+  owned `root:tempgrid`, mode 640,
+- installs `tuya-local-collector.service` (runs as `tempgrid`, restarts
+  after failures, basic systemd hardening), but neither starts nor enables
+  it - see the OpenWrt section for why. Running it again updates the
+  collector and restarts it if it was running.
+
+### Manual installation
+
+```sh
+sudo apt-get install -y python3 python3-venv
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin tempgrid
+sudo mkdir -p /opt/tempgrid/tuya-local /etc/tempgrid
+sudo cp tuya_local_collector.py requirements.txt /opt/tempgrid/tuya-local/
+sudo python3 -m venv /opt/tempgrid/tuya-local/venv
+sudo /opt/tempgrid/tuya-local/venv/bin/pip install -r /opt/tempgrid/tuya-local/requirements.txt
+sudo cp config.example.json /etc/tempgrid/tuya-local.json
+sudo chown root:tempgrid /etc/tempgrid /etc/tempgrid/tuya-local.json
+sudo chmod 750 /etc/tempgrid
+sudo chmod 640 /etc/tempgrid/tuya-local.json
+sudo cp service/systemd/tuya-local-collector.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable tuya-local-collector   # start automatically at boot
+```
+
+If `cryptography` cannot be installed, replace the `pip install -r` line with
+`pip install --no-deps tinytuya` and `pip install pycryptodomex`.
+
+Other init systems: run
+`python3 -u tuya_local_collector.py --config /path/config.json` under any
+supervisor that restarts it on exit; it logs to stdout.
+
+### Uninstall
+
+```sh
+sudo systemctl disable --now tuya-local-collector
+sudo rm /etc/systemd/system/tuya-local-collector.service
+sudo systemctl daemon-reload
+sudo rm -r /opt/tempgrid/tuya-local /etc/tempgrid/tuya-local.json
+sudo userdel tempgrid
+```
+
+## Command line
+
+```
+tuya_local_collector.py [-c FILE] [-v] [--dry-run] [--check] [--version]
+```
+
+| Option | Effect |
+|---|---|
+| `-c`, `--config FILE` | config file |
+| `-v`, `--verbose` | log every reading received and every sample sent |
+| `--dry-run` | read the gateways, log what would be sent, send nothing |
+| `--check` | connect to each gateway once, print its status, exit 0 if all answered |
+
+**Stop the service before running `--check` or `--dry-run`** - Tuya devices
+accept very few local connections (see Troubleshooting).
+
+## Logs
+
+```
+2026-12-04 14:00:00 start v0.1.0: config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal http://your-domain/
+2026-12-04 14:00:00 weather-station: connected to 192.168.1.50
+2026-12-04 14:00:41 sent    home-garage        -0.4 C  OK              (only with -v, or after a failure)
+2026-12-04 14:02:10 FAILED  home-cellar           1 C  HTTP 403 'ERR key'
+2026-12-04 14:05:00 weather-station: unknown sensor cid=AB9917 (2.1 C) - add it to 'sensors' to forward it
+2026-12-04 14:09:00 weather-station: disconnected (...), retry in 30 s
+```
+
+Without `-v` only state changes and errors are logged, so a quiet log is
+normal. `OK skipped` means the portal accepted the request but stored nothing
+because the sensor already has a sample from the last `MIN_INTERVAL_MINUTES`
+(9 min by default).
+
+Interval statistics from a verbose log:
+`python3 tools/log_interval_stats.py collector.log`.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `Configuration error: 'portal.api_key' is required` | enter the portal's `API_KEY` in the config |
+| `Configuration error: ... invalid portal name` | use lowercase letters, digits and single hyphens only (prefix included) |
+| `connected`, then nothing for minutes | normal: sensors transmit about every 5 min and only fresh pushes are forwarded. Use `-v` to see readings. |
+| `unknown sensor cid=...` | add the cid to `sensors` |
+| a station stops answering locally **and** in the cloud, ping still works | the station's Wi-Fi module hung (seen after many concurrent / repeated connection attempts). Stop all clients and wait 10-15 min; if it does not recover, power-cycle it, or force a Wi-Fi reconnect from an OpenWrt AP: `ubus call hostapd.<iface> del_client '{"addr":"<mac>","reason":1,"deauth":true,"ban_time":120000}'` |
+| `WARN: Unable to import requests library` | harmless - only needed for Tuya cloud functions |
+| `FAILED ... HTTP 403 'ERR key'` | `portal.api_key` differs from the portal's `API_KEY` |
+| `FAILED ... HTTP 400 'ERR range'` | the value is outside -100 to 200 degC - check `scale` and `temperature_dp` |
+| `FAILED ... HTTP 503 'ERR setup'` | the portal is not installed yet; finish its installer |
+| `FAILED ... no connection` | portal unreachable; samples older than `max_queue_delay_s` are dropped |
+
+## Portal protocol (summary)
+
+One sample per HTTP request: `GET <url>?s=<name>&t=<temp>&k=<API_KEY>`
+(details in [docs/protocol.md](../../docs/protocol.md)). The HTTP status
+decides: 2xx = accepted (`OK`, or `OK skipped` when the sensor already has a
+sample from the last `MIN_INTERVAL_MINUTES`); 400 and 403 are not retried;
+timeouts and 5xx are retried up to `retries` times. The portal stores its
+own arrival time, so samples are never sent late.
+
+## License
+
+AGPL-3.0, see the repository `LICENSE` file.
