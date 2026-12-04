@@ -1,6 +1,6 @@
 # Portal
 
-The central part of TempGrid: a single PHP application (`index.php`) with an SQLite database. It accepts temperature samples from collectors, keeps their history, draws charts on the public home page and serves sensor history as JSON.
+The central part of TempGrid: a PHP application with an SQLite database. It accepts temperature samples from collectors, keeps their history, draws charts on the public home page and serves sensor history as JSON.
 
 ## Requirements
 
@@ -8,10 +8,24 @@ The central part of TempGrid: a single PHP application (`index.php`) with an SQL
 - A web server serving `index.php` as the home page
 - PHP must be able to create the database directory (default `data/` next to `index.php`), or the directory must already exist and be writable by PHP
 
+## Files
+
+Copy the whole folder; `index.php` loads the rest.
+
+| Path | Contents |
+| --- | --- |
+| `index.php` | entry point: loads `config.php` and the code, routes each request |
+| `config.example.php` | template for the local `config.php` |
+| `src/` | PHP logic: settings and constants, texts, database, samples, JSON history, installer, home page |
+| `templates/` | HTML of the home page and the installer |
+| `assets/` | CSS and JavaScript loaded by the browser |
+
+`src/` and `templates/` are not meant to be opened directly: each of their files refuses to run unless loaded by `index.php`, and each folder has a `.htaccess` that blocks HTTP access on Apache 2.4+ and LiteSpeed.
+
 ## Installation
 
-1. Copy `index.php` to the web server's document root.
-2. Copy `config.example.php` to `config.php` in the same folder and set your values (at least `API_KEY`, which is required). Settings missing from `config.php` fall back to the defaults in `index.php`.
+1. Copy the contents of the `portal` folder to the web server's document root.
+2. Copy `config.example.php` to `config.php` in the same folder and set your values (at least `API_KEY`, which is required). Settings missing from `config.php` fall back to the defaults in `src/settings.php`.
 3. Open the portal in a browser. Until the database exists, the home page shows the installer instead of charts. It lists what it checked (PHP version, SQLite support, configuration, API key, database directory and whether it is reachable over HTTP) and exactly what it will create:
    - the database directory, with permissions `750`, if it does not exist;
    - optionally a `.htaccess` file that blocks HTTP access to that directory (offered when the database is inside the web root; the file's content is shown before you confirm);

@@ -1,0 +1,48 @@
+# Collector: <name>
+
+<One sentence: where this collector gets temperatures from.>
+
+## Data source
+
+<Device / service / bus the readings come from, and how they are obtained (polling, push, …).>
+
+## Platform and requirements
+
+- Runs on: <ESP32 / Debian / OpenWrt / …>
+- Language: <C++ / Python / sh / …>
+- Dependencies: <libraries, packages>
+
+## Installation
+
+<Steps to install or flash.>
+
+## Configuration
+
+Configuration file: `<config.local.…>` (git-ignored; copy from `<config.example.…>`).
+
+| Setting | Meaning |
+| --- | --- |
+| portal URL | e.g. `https://your-domain/` |
+| key `k` | must match `API_KEY` on the portal |
+| sensor mapping | source identifier → sensor name `n` (see naming rules in [protocol](../../docs/protocol.md)) |
+| interval | 10 min (slightly above the portal's minimum interval, 9 min by default) |
+
+## Running
+
+<cron / systemd unit / firmware loop>. Send each sample right after it is measured – never queue samples for later.
+
+## Rejected readings
+
+<Values known to be wrong for this source, which the collector drops instead of sending.>
+
+## Testing
+
+Send one sample to a test sensor name (e.g. `test-<collector>`) and check that the portal answers `OK`.
+
+## Troubleshooting
+
+| Response | Cause |
+| --- | --- |
+| `ERR key` | wrong or missing key |
+| `ERR name` | sensor name breaks the naming rules |
+| `OK skipped` | less than the portal's minimum interval (9 min by default) since the previous sample of this sensor – normal |

@@ -1,0 +1,64 @@
+<?php
+// Part of the TempGrid portal: loaded by index.php, never opened directly.
+if (!defined('PORTAL_DIRECTORY')) {
+    http_response_code(403);
+    exit;
+}
+// Variables: $sensorCards, $configurationErrorMessage, $databaseErrorMessage, $jsonForScriptFlags.
+?><!doctype html>
+<html lang="<?= html(current_language()) ?>">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= html(PAGE_TITLE) ?></title>
+<link rel="stylesheet" href="<?= html(asset_url('base.css')) ?>">
+<link rel="stylesheet" href="<?= html(asset_url('home.css')) ?>">
+</head>
+<body>
+<header>
+  <h1><?= html(PAGE_TITLE) ?></h1>
+  <span class="page-info">
+    <?= html(ui_text('asOf')) ?> <?= html(date(ui_text('dateFormat'))) ?> · <?= html(ui_text('headerHint')) ?>
+  </span>
+</header>
+
+<main id="sensor-cards">
+<?php if ($configurationErrorMessage !== null): ?>
+  <div class="configuration-error"><?= html($configurationErrorMessage) ?></div>
+<?php endif; ?>
+<?php if ($databaseErrorMessage !== null): ?>
+  <div class="empty-state"><?= html($databaseErrorMessage) ?></div>
+<?php endif; ?>
+</main>
+
+<dialog id="details-dialog">
+  <div class="dialog-header">
+    <span class="dialog-title" id="details-title"></span>
+    <div class="dialog-controls">
+      <button data-days="1">24 h</button>
+      <button data-days="7"><?= html(ui_text('days7')) ?></button>
+      <button data-days="30"><?= html(ui_text('days30')) ?></button>
+      <?php if (MEDIAN_FILTER): ?>
+      <label class="raw-data-toggle">
+        <input type="checkbox" id="raw-data-checkbox"> <?= html(ui_text('rawData')) ?>
+      </label>
+      <?php endif; ?>
+      <button id="details-close" aria-label="<?= html(ui_text('close')) ?>">✕</button>
+    </div>
+  </div>
+  <div class="detail-chart"><canvas id="details-chart"></canvas></div>
+  <div class="detail-stats" id="details-stats"></div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script>
+// ===================== DATA FROM THE SERVER =====================
+const SENSOR_CARDS = <?= json_encode($sensorCards, $jsonForScriptFlags) ?>;
+const TEXT = <?= json_encode(UI_TEXT[current_language()], $jsonForScriptFlags) ?>;
+const STALE_AFTER_MS = <?= STALE_MINUTES * 60 * MILLISECONDS_PER_SECOND ?>;
+const HAS_DATABASE_ERROR = <?= $databaseErrorMessage !== null ? 'true' : 'false' ?>;
+</script>
+<script src="<?= html(asset_url('home.js')) ?>"></script>
+</body>
+</html>

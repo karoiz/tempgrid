@@ -1,0 +1,71 @@
+/* Styles shared by the home page and the installer page. */
+:root {
+  --background: #f4f5f7;
+  --card: #ffffff;
+  --text: #1d2330;
+  --muted: #6b7385;
+  --border: #e2e5ea;
+  --accent: #2f6fdb;
+  --grid: rgba(0, 0, 0, .07);
+  --warning-background: #fff3d6;
+  --warning-text: #8a5a00;
+  --ok: #1e8a3c;
+  --error: #c62828;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14171c;
+    --card: #1d2128;
+    --text: #e6e9ef;
+    --muted: #9098a8;
+    --border: #2c323c;
+    --accent: #6ea1ff;
+    --grid: rgba(255, 255, 255, .08);
+    --warning-background: #3a2f14;
+    --warning-text: #f0c060;
+  --ok: #5fd07f;
+  --error: #ff6b6b;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+header {
+  max-width: 1800px;
+  margin: 0 auto;
+  padding: 18px 16px 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.page-info {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+main {
+  max-width: 1800px;
+  margin: 0 auto;
+  padding: 10px 16px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}

@@ -1,0 +1,2 @@
+# TempGrid: code is loaded by index.php only; block direct HTTP access.
+Require all denied

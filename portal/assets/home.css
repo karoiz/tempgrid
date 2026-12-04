@@ -1,0 +1,159 @@
+/* Home page: sensor cards and the details dialog. */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 18px 16px;
+  cursor: pointer;
+  transition: border-color .15s, transform .15s;
+}
+
+.card:hover {
+  border-color: var(--accent);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.sensor-name {
+  font-size: 22px;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.sensor-value {
+  font-size: 30px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.card-meta {
+  margin: 2px 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.stale {
+  background: var(--warning-background);
+  color: var(--warning-text);
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+
+.card-chart {
+  position: relative;
+  height: clamp(220px, 32vh, 360px);
+}
+
+.card-hint {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: right;
+}
+
+.empty-state {
+  background: var(--card);
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  color: var(--muted);
+}
+
+.empty-state code {
+  color: var(--text);
+}
+
+.configuration-error {
+  background: var(--warning-background);
+  color: var(--warning-text);
+  border-radius: 12px;
+  padding: 14px 18px;
+  font-weight: 600;
+}
+
+dialog {
+  width: min(1800px, calc(100vw - 24px));
+  max-width: none;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px 18px;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, .55);
+}
+
+.dialog-header {
+  margin-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.dialog-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.dialog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.raw-data-toggle {
+  margin: 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+button {
+  font: inherit;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+
+button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.detail-chart {
+  position: relative;
+  height: min(75vh, 800px);
+}
+
+.detail-stats {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}

@@ -2,7 +2,7 @@
 // TempGrid portal configuration – EXAMPLE.
 // Copy this file to config.php (same folder as index.php) and set your own values.
 // config.php is git-ignored and must never be committed.
-// Any setting left out of config.php falls back to the default in index.php.
+// Any setting left out of config.php falls back to the default in src/settings.php.
 
 // Required. Key that every sample must send in parameter `k`.
 // At least 8 letters and digits. Generate a random key, e.g.:  openssl rand -hex 6

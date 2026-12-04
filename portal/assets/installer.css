@@ -1,0 +1,83 @@
+/* Installer page. */
+header,
+main {
+  max-width: 900px;
+}
+
+section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 18px 16px;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  margin: 6px 0;
+  display: flex;
+  gap: 10px;
+}
+
+.status {
+  flex: none;
+  width: 1.2em;
+  text-align: center;
+}
+
+.status-ok {
+  color: var(--ok);
+}
+
+.status-warning {
+  color: var(--warning-text);
+}
+
+.status-error {
+  color: var(--error);
+}
+
+.detail {
+  color: var(--muted);
+}
+
+pre {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+label {
+  cursor: pointer;
+}
+
+.install-button {
+  margin-top: 12px;
+  padding: 8px 22px;
+  font: inherit;
+  border: 1px solid;
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--accent);
+  border-color: var(--accent);
+  /* Card colour on the accent keeps the text readable in both light and dark mode. */
+  color: var(--card);
+  font-weight: 600;
+}
+
+a {
+  color: var(--accent);
+}
