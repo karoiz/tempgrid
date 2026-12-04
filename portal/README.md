@@ -19,6 +19,9 @@ Copy the whole folder; `index.php` loads the rest.
 | `src/` | PHP logic: settings and constants, texts, helpers, paths, database, samples, JSON history, installer, home page |
 | `templates/` | HTML of the home page and the installer |
 | `assets/` | CSS and JavaScript loaded by the browser |
+| `assets/vendor/chart.js/` | Chart.js 4.6.2 (`chart.umd.min.js`), MIT License (`LICENSE.md`) |
+
+All files are served by the portal itself: browsers load nothing from other servers, so the charts also work without internet access (e.g. in a local network).
 
 `src/` and `templates/` are not meant to be opened directly: each of their files refuses to run unless loaded by `index.php`, and each folder has a `.htaccess` that blocks HTTP access on Apache 2.4+ and LiteSpeed.
 

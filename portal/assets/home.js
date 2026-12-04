@@ -4,10 +4,14 @@
 
 // ===================== CONSTANTS =====================
 const MINUTE_MS = 60 * 1000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 const MAX_JOINED_GAP_MS = 30 * MINUTE_MS;   // gaps longer than this are not joined with a line
 const AUTO_REFRESH_MS = 5 * MINUTE_MS;
 const DEFAULT_DETAIL_DAYS = 7;
+// Time axis: the smallest of these steps that gives at most MAX_TIME_TICKS ticks is used.
+const TIME_TICK_STEPS_MS = [HOUR_MS, 2 * HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS, DAY_MS, 2 * DAY_MS, 7 * DAY_MS];
+const MAX_TIME_TICKS = 16;
 // Shown in examples instead of the real key; the same in every language.
 const KEY_PLACEHOLDER = 'API_KEY';
 
@@ -37,6 +41,62 @@ function formatDateTime(milliseconds) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+/*
+ * Time axis label: day and month at local midnight and for steps of a day or more,
+ * otherwise hour and minute. So a multi-day chart with hourly ticks still shows the dates.
+ */
+function formatTimeTick(milliseconds, stepMs) {
+  const date = new Date(milliseconds);
+  const isLocalMidnight = date.getHours() === 0 && date.getMinutes() === 0;
+  if (stepMs >= DAY_MS || isLocalMidnight) {
+    return date.toLocaleDateString(TEXT.locale, { day: '2-digit', month: '2-digit' });
+  }
+  return date.toLocaleTimeString(TEXT.locale, { hour: '2-digit', minute: '2-digit' });
+}
+
+// ===================== TIME AXIS =====================
+// The axis is a plain number axis (milliseconds); ticks are placed on full local hours or
+// local midnights here, so Chart.js needs no date adapter.
+
+function chooseTimeTickStep(rangeMs) {
+  for (const stepMs of TIME_TICK_STEPS_MS) {
+    if (rangeMs / stepMs <= MAX_TIME_TICKS) {
+      return stepMs;
+    }
+  }
+  return TIME_TICK_STEPS_MS[TIME_TICK_STEPS_MS.length - 1];
+}
+
+/* Tick values between minMs and maxMs, on full local hours (steps under a day) or local midnights. */
+function buildTimeTicks(minMs, maxMs, stepMs) {
+  const tickValues = [];
+  const tickDate = new Date(minMs);
+
+  if (stepMs < DAY_MS) {
+    const stepHours = stepMs / HOUR_MS;
+    tickDate.setMinutes(0, 0, 0);
+    const firstTickHour = Math.ceil(tickDate.getHours() / stepHours) * stepHours;
+    tickDate.setHours(firstTickHour);
+    while (tickDate.getTime() <= maxMs) {
+      if (tickDate.getTime() >= minMs) {
+        tickValues.push(tickDate.getTime());
+      }
+      tickDate.setHours(tickDate.getHours() + stepHours);
+    }
+  } else {
+    const stepDays = stepMs / DAY_MS;
+    tickDate.setHours(0, 0, 0, 0);
+    while (tickDate.getTime() <= maxMs) {
+      if (tickDate.getTime() >= minMs) {
+        tickValues.push(tickDate.getTime());
+      }
+      tickDate.setDate(tickDate.getDate() + stepDays);
+    }
+  }
+
+  return tickValues;
 }
 
 // ===================== STATISTICS =====================
@@ -73,6 +133,8 @@ function createChart(canvas, points, isLarge, visibleRangeMs) {
   const mutedColor = cssVariable('--muted');
   const gridColor = cssVariable('--grid');
   const now = Date.now();
+  const axisStartMs = now - visibleRangeMs;
+  const tickStepMs = chooseTimeTickStep(visibleRangeMs);
 
   const dataset = {
     data: points.map(([timestampMs, temperature]) => ({ x: timestampMs, y: temperature })),
@@ -86,13 +148,18 @@ function createChart(canvas, points, isLarge, visibleRangeMs) {
   };
 
   const timeAxis = {
-    type: 'time',
-    min: now - visibleRangeMs,
+    type: 'linear',
+    min: axisStartMs,
     max: now,
-    time: {
-      displayFormats: { minute: 'HH:mm', hour: 'HH:mm', day: 'dd.MM' },
+    afterBuildTicks: axis => {
+      const tickValues = buildTimeTicks(axisStartMs, now, tickStepMs);
+      axis.ticks = tickValues.map(value => ({ value }));
     },
-    ticks: { color: mutedColor, maxTicksLimit: 16, maxRotation: 0 },
+    ticks: {
+      color: mutedColor,
+      maxRotation: 0,
+      callback: value => formatTimeTick(value, tickStepMs),
+    },
     grid: { color: gridColor },
   };
 
