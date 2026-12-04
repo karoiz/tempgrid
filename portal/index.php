@@ -27,6 +27,7 @@ if (is_file(PORTAL_DIRECTORY . '/config.php')) {
 require PORTAL_DIRECTORY . '/src/settings.php';
 require PORTAL_DIRECTORY . '/src/texts.php';
 require PORTAL_DIRECTORY . '/src/helpers.php';
+require PORTAL_DIRECTORY . '/src/paths.php';
 require PORTAL_DIRECTORY . '/src/database.php';
 require PORTAL_DIRECTORY . '/src/median.php';
 require PORTAL_DIRECTORY . '/src/samples.php';

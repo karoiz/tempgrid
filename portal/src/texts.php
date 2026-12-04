@@ -13,6 +13,9 @@ const UI_TEXT = [
         'asOf'           => 'As of',
         'headerHint'     => 'charts: last 24 h · click a chart to see the week',
         'cardHint'       => 'last 24 h · click to see 7 days',
+        'period24h'      => '24 h',
+        'minimum'        => 'min',
+        'maximum'        => 'max',
         'days7'          => '7 days',
         'days30'         => '30 days',
         'rawData'        => 'raw data',
@@ -83,6 +86,9 @@ const UI_TEXT = [
         'asOf'           => 'Stan na',
         'headerHint'     => 'wykresy: ostatnie 24 h · kliknij, aby zobaczyć tydzień',
         'cardHint'       => 'ostatnie 24 h · kliknij, aby zobaczyć 7 dni',
+        'period24h'      => '24 h',
+        'minimum'        => 'min',
+        'maximum'        => 'max',
         'days7'          => '7 dni',
         'days30'         => '30 dni',
         'rawData'        => 'surowe dane',
@@ -148,6 +154,24 @@ const UI_TEXT = [
     ],
 ];
 
+// Texts used by assets/home.js; only these are sent to the browser.
+const BROWSER_TEXT_KEYS = [
+    'locale',
+    'cardHint',
+    'period24h',
+    'minimum',
+    'maximum',
+    'lastReading',
+    'noNewData',
+    'loading',
+    'readings',
+    'average',
+    'noDataInPeriod',
+    'loadFailed',
+    'emptyState',
+    'keyHint',
+];
+
 function current_language(): string {
     if (array_key_exists(LANGUAGE, UI_TEXT)) {
         return LANGUAGE;
@@ -162,4 +186,13 @@ function ui_text(string $key): string {
 /* Translated UI text with %s placeholders filled in. */
 function ui_format(string $key, string ...$values): string {
     return sprintf(ui_text($key), ...$values);
+}
+
+/* The texts listed in BROWSER_TEXT_KEYS, in the current language, for the home page script. */
+function browser_texts(): array {
+    $texts = [];
+    foreach (BROWSER_TEXT_KEYS as $key) {
+        $texts[$key] = ui_text($key);
+    }
+    return $texts;
 }

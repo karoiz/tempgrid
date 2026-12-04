@@ -16,7 +16,7 @@ Copy the whole folder; `index.php` loads the rest.
 | --- | --- |
 | `index.php` | entry point: loads `config.php` and the code, routes each request |
 | `config.example.php` | template for the local `config.php` |
-| `src/` | PHP logic: settings and constants, texts, database, samples, JSON history, installer, home page |
+| `src/` | PHP logic: settings and constants, texts, helpers, paths, database, samples, JSON history, installer, home page |
 | `templates/` | HTML of the home page and the installer |
 | `assets/` | CSS and JavaScript loaded by the browser |
 

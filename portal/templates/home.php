@@ -35,7 +35,7 @@ if (!defined('PORTAL_DIRECTORY')) {
   <div class="dialog-header">
     <span class="dialog-title" id="details-title"></span>
     <div class="dialog-controls">
-      <button data-days="1">24 h</button>
+      <button data-days="1"><?= html(ui_text('period24h')) ?></button>
       <button data-days="7"><?= html(ui_text('days7')) ?></button>
       <button data-days="30"><?= html(ui_text('days30')) ?></button>
       <?php if (MEDIAN_FILTER): ?>
@@ -55,8 +55,8 @@ if (!defined('PORTAL_DIRECTORY')) {
 <script>
 // ===================== DATA FROM THE SERVER =====================
 const SENSOR_CARDS = <?= json_encode($sensorCards, $jsonForScriptFlags) ?>;
-const TEXT = <?= json_encode(UI_TEXT[current_language()], $jsonForScriptFlags) ?>;
-const STALE_AFTER_MS = <?= STALE_MINUTES * 60 * MILLISECONDS_PER_SECOND ?>;
+const TEXT = <?= json_encode(browser_texts(), $jsonForScriptFlags) ?>;
+const STALE_AFTER_MS = <?= STALE_MINUTES * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND ?>;
 const HAS_DATABASE_ERROR = <?= $databaseErrorMessage !== null ? 'true' : 'false' ?>;
 </script>
 <script src="<?= html(asset_url('home.js')) ?>"></script>

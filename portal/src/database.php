@@ -5,42 +5,6 @@ if (!defined('PORTAL_DIRECTORY')) {
     exit;
 }
 
-/*
- * Path with backslashes turned into slashes, repeated slashes collapsed and "." / ".." segments
- * resolved, e.g. "//data/./temps.db" becomes "/data/temps.db". Works for paths that do not exist yet.
- * Needed because __DIR__ is "/" on some hostings, so __DIR__ . '/data/temps.db' gives "//data/temps.db".
- */
-function clean_path(string $path): string {
-    $pathWithSlashes = str_replace('\\', '/', $path);
-    $isAbsolute = strpos($pathWithSlashes, '/') === 0;
-
-    $segments = [];
-    foreach (explode('/', $pathWithSlashes) as $segment) {
-        if ($segment === '' || $segment === '.') {
-            continue;
-        }
-        $canGoUp = count($segments) > 0 && end($segments) !== '..';
-        if ($segment === '..' && $canGoUp) {
-            array_pop($segments);
-            continue;
-        }
-        if ($segment === '..' && $isAbsolute) {
-            // Above the root there is nothing to go up to.
-            continue;
-        }
-        $segments[] = $segment;
-    }
-
-    $cleanedPath = implode('/', $segments);
-    if ($isAbsolute) {
-        $cleanedPath = '/' . $cleanedPath;
-    }
-    if ($cleanedPath === '') {
-        $cleanedPath = '.';
-    }
-    return $cleanedPath;
-}
-
 /* DB_PATH in its cleaned form; use this instead of DB_PATH everywhere. */
 function database_file_path(): string {
     return clean_path(DB_PATH);
@@ -54,7 +18,6 @@ function is_portal_installed(): bool {
 function open_database_connection(): PDO {
     $connection = new PDO('sqlite:' . database_file_path());
     $connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    $connection->exec('PRAGMA journal_mode=WAL');
     $connection->exec('PRAGMA busy_timeout=' . DATABASE_BUSY_TIMEOUT_MILLISECONDS);
     return $connection;
 }
@@ -77,8 +40,12 @@ function database(): PDO {
     return $connection;
 }
 
-/* Creates the table and indexes. Table and column names (readings: sensor, ts, temp) are part of the schema contract. */
+/*
+ * Creates the table and indexes. Table and column names (readings: sensor, ts, temp) are part of
+ * the schema contract. WAL mode is stored in the database file, so setting it once here is enough.
+ */
 function create_database_schema(PDO $connection): void {
+    $connection->exec('PRAGMA journal_mode=WAL');
     $connection->exec('CREATE TABLE IF NOT EXISTS readings (
                            sensor TEXT    NOT NULL,
                            ts     INTEGER NOT NULL,

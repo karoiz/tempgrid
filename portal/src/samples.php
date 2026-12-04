@@ -26,9 +26,6 @@ function has_all_sample_parameters(): bool {
 
 /* Store a sample: ?s=<sensor-name>&t=<temperature °C>&k=<api-key>. Order of checks follows the protocol. */
 function handle_store_sample(): void {
-    header('Content-Type: text/plain; charset=utf-8');
-    header('Cache-Control: no-store');
-
     // A misconfigured key is a server-side problem: reject everything until it is fixed.
     if (!is_api_key_valid()) {
         respond_plain_text(500, 'ERR config');

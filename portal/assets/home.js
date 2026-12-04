@@ -166,7 +166,7 @@ function fillCardMeta(metaElement, sensor) {
   if (range) {
     const minimumText = formatTemperature(range.minimum);
     const maximumText = formatTemperature(range.maximum);
-    appendMetaItem(metaElement, `24 h: min ${minimumText} / max ${maximumText}`);
+    appendMetaItem(metaElement, `${TEXT.period24h}: ${TEXT.minimum} ${minimumText} / ${TEXT.maximum} ${maximumText}`);
   }
 }
 
@@ -223,6 +223,9 @@ async function fetchSensorHistory(sensorName, days, raw) {
     parameters.set('raw', '1');
   }
   const response = await fetch('?' + parameters.toString(), { cache: 'no-store' });
+  if (!response.ok) {
+    throw new Error('History request failed with HTTP ' + response.status);
+  }
   const history = await response.json();
   return history.points;
 }
@@ -234,8 +237,8 @@ function describePoints(points) {
   }
   const parts = [
     `${points.length} ${TEXT.readings}`,
-    `min ${formatTemperature(range.minimum)}`,
-    `max ${formatTemperature(range.maximum)}`,
+    `${TEXT.minimum} ${formatTemperature(range.minimum)}`,
+    `${TEXT.maximum} ${formatTemperature(range.maximum)}`,
     `${TEXT.average} ${formatTemperature(averageTemperature(points))}`,
   ];
   return parts.join(' · ');

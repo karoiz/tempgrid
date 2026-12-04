@@ -16,54 +16,13 @@ function htaccess_path(): string {
     return database_directory() . '/' . HTACCESS_FILE_NAME;
 }
 
-function normalize_path_separators(string $path): string {
-    return rtrim(str_replace('\\', '/', $path), '/');
-}
-
-/* The closest directory on the way up from $path (itself included) that already exists. */
-function nearest_existing_directory(string $path): string {
-    $directory = $path;
-    while (!is_dir($directory)) {
-        $parentDirectory = dirname($directory);
-        if ($parentDirectory === $directory) {
-            break;
-        }
-        $directory = $parentDirectory;
-    }
-    return $directory;
-}
-
-/* Absolute path with symbolic links resolved, also for paths that do not exist yet. */
-function resolve_path(string $path): string {
-    $existingDirectory = nearest_existing_directory($path);
-    $missingPart = substr(normalize_path_separators($path), strlen(normalize_path_separators($existingDirectory)));
-    $resolvedExistingDirectory = realpath($existingDirectory);
-    if ($resolvedExistingDirectory === false) {
-        $resolvedExistingDirectory = $existingDirectory;
-    }
-    return normalize_path_separators($resolvedExistingDirectory) . $missingPart;
-}
-
-/* Resolved document root of the web server, or null when the server does not report it. */
-function web_root(): ?string {
-    $documentRoot = (string)($_SERVER['DOCUMENT_ROOT'] ?? '');
-    if ($documentRoot === '') {
-        return null;
-    }
-    $resolvedDocumentRoot = realpath($documentRoot);
-    if ($resolvedDocumentRoot === false) {
-        return null;
-    }
-    return normalize_path_separators($resolvedDocumentRoot);
-}
-
 function is_database_inside_web_root(): ?bool {
     $webRoot = web_root();
     if ($webRoot === null) {
         return null;
     }
     $databasePath = resolve_path(database_file_path());
-    return strpos($databasePath, $webRoot . '/') === 0;
+    return is_path_inside_directory($databasePath, $webRoot);
 }
 
 /* URL path of the database file (e.g. /data/temps.db), or null when it is outside the web root. */
@@ -71,7 +30,8 @@ function database_url_path(): ?string {
     if (is_database_inside_web_root() !== true) {
         return null;
     }
-    $relativePath = substr(resolve_path(database_file_path()), strlen(web_root()));
+    $webRootWithoutTrailingSlash = rtrim(web_root(), '/');
+    $relativePath = substr(resolve_path(database_file_path()), strlen($webRootWithoutTrailingSlash));
     return $relativePath;
 }
 

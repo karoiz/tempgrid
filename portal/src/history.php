@@ -7,9 +7,6 @@ if (!defined('PORTAL_DIRECTORY')) {
 
 /* Sensor history as JSON: ?data=<sensor-name>&days=<1..RETENTION_DAYS>[&raw=1]. */
 function handle_history_request(): void {
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
-
     $sensorName = $_GET['data'];
     if (!is_valid_sensor_name($sensorName)) {
         respond_json_error(400, 'name');
@@ -33,11 +30,10 @@ function handle_history_request(): void {
     }
 
     // Field names are part of the protocol (docs/protocol.md).
-    echo json_encode([
+    respond_json(200, [
         'sensor'   => $sensorName,
         'days'     => $days,
         'filtered' => $applyMedianFilter,
         'points'   => $points,
     ]);
-    exit;
 }

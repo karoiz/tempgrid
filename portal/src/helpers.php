@@ -51,18 +51,27 @@ function request_parameter(string $name): ?string {
     return $value;
 }
 
-/* Sends one line of plain text with the given HTTP status and ends the request. */
+/* Sends one line of plain text (a protocol response) with the given HTTP status and ends the request. */
 function respond_plain_text(int $statusCode, string $line): void {
     http_response_code($statusCode);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-store');
     echo $line . "\n";
+    exit;
+}
+
+/* Sends $data as JSON with the given HTTP status and ends the request. */
+function respond_json(int $statusCode, array $data): void {
+    http_response_code($statusCode);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($data);
     exit;
 }
 
 /* Sends {"error":"<code>"} with the given HTTP status and ends the request. */
 function respond_json_error(int $statusCode, string $errorCode): void {
-    http_response_code($statusCode);
-    echo json_encode(['error' => $errorCode]);
-    exit;
+    respond_json($statusCode, ['error' => $errorCode]);
 }
 
 /* URL of a file in assets/, with its modification time appended so browsers fetch it again after an update. */
