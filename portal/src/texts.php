@@ -30,6 +30,8 @@ const UI_TEXT = [
         'emptyState'     => 'No data yet. Send the first reading, e.g.: ',
         'keyHint'        => 'Replace API_KEY with the key set in config.php.',
         'databaseError'  => 'Database error – check permissions for ',
+        'sensorNotFound' => 'No data for sensor %s.',
+        'invalidSensorName' => 'Invalid sensor name: %s',
         'configurationError' => 'Configuration error: API_KEY in config.php is not set correctly, so samples are rejected.',
 
         // Installer (%s = value filled in by ui_format()).
@@ -103,6 +105,8 @@ const UI_TEXT = [
         'emptyState'     => 'Brak danych. Wyślij pierwszy pomiar, np.: ',
         'keyHint'        => 'Zamień API_KEY na klucz ustawiony w config.php.',
         'databaseError'  => 'Błąd bazy danych – sprawdź uprawnienia do ',
+        'sensorNotFound' => 'Brak danych czujnika %s.',
+        'invalidSensorName' => 'Nieprawidłowa nazwa czujnika: %s',
         'configurationError' => 'Błąd konfiguracji: zmienna API_KEY w config.php jest ustawiona niepoprawnie, więc próbki są odrzucane.',
 
         'installTitle'              => 'instalacja',

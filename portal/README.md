@@ -54,6 +54,16 @@ Until the installation is done, samples are answered with `503 ERR setup` (see [
 
 Full protocol, responses and the JSON endpoint: [docs/protocol.md](../docs/protocol.md).
 
+## Pages
+
+| Address | Shows |
+| --- | --- |
+| `/` | one chart card per sensor that reported within `HIDE_AFTER_DAYS` |
+| `/?sensor=<sensor-name>` | only that sensor, however long ago it reported, e.g. to link to it or embed it; an invalid name answers 400, a sensor without data 404 |
+| `/?data=<sensor-name>` | the sensor's history as JSON (see the protocol) |
+
+Clicking a card opens its history for 24 hours, 7 or 30 days.
+
 ## Database
 
 SQLite file (`DB_PATH`), table `readings`. Samples cannot be edited or deleted through the protocol – do it manually in the database, e.g. with the `sqlite3` command-line tool.

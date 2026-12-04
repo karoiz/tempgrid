@@ -31,6 +31,17 @@
   word-break: break-word;
 }
 
+.sensor-name a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sensor-name a:hover,
+.sensor-name a:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .sensor-value {
   font-size: 30px;
   font-weight: 600;

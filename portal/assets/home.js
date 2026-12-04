@@ -1,5 +1,5 @@
 // TempGrid home page: sensor cards, charts and the details dialog.
-// Data from the server (SENSOR_CARDS, TEXT, STALE_AFTER_MS, HAS_DATABASE_ERROR) is defined
+// Data from the server (SENSOR_CARDS, TEXT, STALE_AFTER_MS, SHOW_EMPTY_STATE, IS_SINGLE_SENSOR_VIEW) is defined
 // in an inline script in templates/home.php, before this file.
 
 // ===================== CONSTANTS =====================
@@ -170,6 +170,24 @@ function fillCardMeta(metaElement, sensor) {
   }
 }
 
+/* Page of one sensor: ?sensor=<sensor-name> on the same address. */
+function sensorPageUrl(sensorName) {
+  const parameters = new URLSearchParams({ sensor: sensorName });
+  return '?' + parameters.toString();
+}
+
+/* Sensor name in the card header: a link to the sensor's own page, except on that page itself. */
+function fillSensorName(nameElement, sensor) {
+  if (IS_SINGLE_SENSOR_VIEW) {
+    nameElement.textContent = sensor.label;
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = sensorPageUrl(sensor.name);
+  link.textContent = sensor.label;
+  nameElement.append(link);
+}
+
 function createSensorCard(sensor) {
   const card = document.createElement('div');
   card.className = 'card';
@@ -180,16 +198,22 @@ function createSensorCard(sensor) {
     '<div class="card-chart"><canvas></canvas></div>' +
     '<div class="card-hint"></div>';
 
-  card.querySelector('.sensor-name').textContent = sensor.label;
+  fillSensorName(card.querySelector('.sensor-name'), sensor);
   card.querySelector('.sensor-value').textContent = formatTemperature(sensor.currentTemperature);
   card.querySelector('.card-hint').textContent = TEXT.cardHint;
   fillCardMeta(card.querySelector('.card-meta'), sensor);
 
   const openDetails = () => openDetailsDialog(sensor);
-  card.addEventListener('click', openDetails);
+  // A click or Enter on the sensor-name link follows the link instead of opening the dialog.
+  const isFromLink = event => event.target.closest('a') !== null;
+  card.addEventListener('click', event => {
+    if (!isFromLink(event)) {
+      openDetails();
+    }
+  });
   card.addEventListener('keydown', event => {
     const isActivationKey = event.key === 'Enter' || event.key === ' ';
-    if (isActivationKey) {
+    if (isActivationKey && !isFromLink(event)) {
       event.preventDefault();
       openDetails();
     }
@@ -290,7 +314,7 @@ detailsDialog.addEventListener('click', event => {
 // ===================== START =====================
 // Runs last, after every function and variable above has been defined.
 function renderSensorCards() {
-  if (SENSOR_CARDS.length === 0 && !HAS_DATABASE_ERROR) {
+  if (SHOW_EMPTY_STATE) {
     showEmptyState();
   }
   for (const sensor of SENSOR_CARDS) {
