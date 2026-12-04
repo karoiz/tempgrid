@@ -1,0 +1,18 @@
+# Line endings: the code runs on Linux and OpenWrt, where a CRLF line ending
+# breaks shell scripts and the "#!/usr/bin/env python3" line of the collector.
+# Store and check out every text file with LF on every system, also on
+# Windows with core.autocrlf=true.
+* text=auto eol=lf
+
+# Binary files - never converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
