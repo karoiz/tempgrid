@@ -5,6 +5,10 @@ collectors/tuya-local/config.json
 **/secrets.*
 .env
 
+# Composer packages and tool caches (development only)
+/vendor/
+/.php-cs-fixer.cache
+
 # Data
 *.db
 *.sqlite

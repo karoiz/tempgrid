@@ -1,12 +1,17 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Part of the TempGrid portal: loaded by index.php, never opened directly.
 if (!defined('PORTAL_DIRECTORY')) {
     http_response_code(403);
-    exit;
+    exit();
 }
 
 /* Sensor history as JSON: ?history=<sensor-name>&days=<1..RETENTION_DAYS>[&raw=1]. */
-function handle_history_request(): void {
+function handle_history_request(): void
+{
     allow_cross_origin_reading();
 
     $sensorName = $_GET['history'];
@@ -14,7 +19,7 @@ function handle_history_request(): void {
         respond_json_error(404, ERROR_UNKNOWN_SENSOR);
     }
 
-    $requestedDays = (int)($_GET['days'] ?? DEFAULT_HISTORY_DAYS);
+    $requestedDays = (int) ($_GET['days'] ?? DEFAULT_HISTORY_DAYS);
     $days = max(1, min(RETENTION_DAYS, $requestedDays));
 
     $rawRequested = !empty($_GET['raw']);

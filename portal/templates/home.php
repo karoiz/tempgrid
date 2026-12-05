@@ -1,8 +1,12 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Part of the TempGrid portal: loaded by index.php, never opened directly.
 if (!defined('PORTAL_DIRECTORY')) {
     http_response_code(403);
-    exit;
+    exit();
 }
 // Variables: $sensorCards, $pageTitle, $isSingleSensorView, $configurationErrorMessage, $pageMessage,
 // $showEmptyState, $jsonForScriptFlags.

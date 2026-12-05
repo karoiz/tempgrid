@@ -1,4 +1,8 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // TempGrid portal configuration – EXAMPLE.
 // Copy this file to config.php (same folder as index.php) and set your own values.
 // config.php is git-ignored and must never be committed.

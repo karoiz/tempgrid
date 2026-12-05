@@ -33,6 +33,16 @@ New collectors start from [`collectors/_template`](collectors/_template/README.m
 2. Pick one or more collectors, configure portal address, key and sensor names, and start them.
 3. Open the portal home page – each new sensor name gets its own chart automatically.
 
+## Development
+
+The repository root holds development tools only; they are not deployed with the portal.
+
+```bash
+composer install      # installs the tools listed in composer.json into vendor/
+composer cs-check     # checks the PHP code style (PER Coding Style 3.0), changes nothing
+composer cs-fix       # fixes it
+```
+
 ## Documentation
 
 - [Protocol: sending samples and reading data](docs/protocol.md)

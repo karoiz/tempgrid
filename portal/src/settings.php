@@ -1,17 +1,22 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Part of the TempGrid portal: loaded by index.php, never opened directly.
 if (!defined('PORTAL_DIRECTORY')) {
     http_response_code(403);
-    exit;
+    exit();
 }
 
 // ===================== SETTINGS =====================
 // Defaults for settings missing from config.php (loaded by index.php before this file).
-defined('API_KEY')         || define('API_KEY', '');        // required; the portal does not accept samples without a valid key;
-                                                             // generate one with: openssl rand -hex 6
+// Required: the portal does not accept samples without a valid key. Generate one with: openssl rand -hex 6
+defined('API_KEY')         || define('API_KEY', '');
 defined('DB_PATH')         || define('DB_PATH', PORTAL_DIRECTORY . '/data/tempgrid.db');
 defined('TIMEZONE')        || define('TIMEZONE', 'Europe/Warsaw');
-defined('MIN_INTERVAL_MINUTES') || define('MIN_INTERVAL_MINUTES', 9);  // between stored samples of one sensor; fractions allowed; 0 = store all
+// Minimum interval between stored samples of one sensor, in minutes; fractions allowed; 0 = store all.
+defined('MIN_INTERVAL_MINUTES') || define('MIN_INTERVAL_MINUTES', 9);
 defined('RETENTION_DAYS')  || define('RETENTION_DAYS', 90);
 defined('HIDE_AFTER_DAYS') || define('HIDE_AFTER_DAYS', 7);
 defined('STALE_MINUTES')   || define('STALE_MINUTES', 30);
@@ -73,7 +78,7 @@ const DATABASE_BUSY_TIMEOUT_MILLISECONDS = 5000;
 const DATABASE_SCHEMA_VERSION = 0;
 
 // Installer.
-const MINIMUM_PHP_VERSION = '7.4.0';
+const MINIMUM_PHP_VERSION = '8.3.0';
 // Owner (the PHP user) can read and write; the web server group can only list; others nothing.
 const DATABASE_DIRECTORY_PERMISSIONS = 0750;
 const HTACCESS_FILE_NAME = '.htaccess';

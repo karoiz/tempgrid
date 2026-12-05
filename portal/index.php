@@ -1,4 +1,8 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /*
  * TempGrid – simple temperature monitoring portal.
  *

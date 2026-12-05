@@ -1,8 +1,12 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Part of the TempGrid portal: loaded by index.php, never opened directly.
 if (!defined('PORTAL_DIRECTORY')) {
     http_response_code(403);
-    exit;
+    exit();
 }
 
 /*
@@ -10,7 +14,8 @@ if (!defined('PORTAL_DIRECTORY')) {
  * All sensors: only those that reported within HIDE_AFTER_DAYS.
  * One selected sensor ($selectedSensorName): shown however long ago it reported.
  */
-function load_sensor_cards(int $now, ?string $selectedSensorName): array {
+function load_sensor_cards(int $now, ?string $selectedSensorName): array
+{
     $latestSamples = load_latest_samples($selectedSensorName);
     $batteryLevels = load_battery_levels_for_cards($selectedSensorName);
     $hideSilentSensors = $selectedSensorName === null;
@@ -21,7 +26,7 @@ function load_sensor_cards(int $now, ?string $selectedSensorName): array {
 
     foreach ($latestSamples as $latestSample) {
         $sensorName = $latestSample['sensor'];
-        $lastReadingTimestamp = (int)$latestSample['ts'];
+        $lastReadingTimestamp = (int) $latestSample['ts'];
 
         if ($hideSilentSensors && $lastReadingTimestamp < $hideIfLastSampleBefore) {
             continue;
@@ -45,7 +50,8 @@ function load_sensor_cards(int $now, ?string $selectedSensorName): array {
 }
 
 /* Battery levels needed on the page: of all sensors, or only of the selected one. */
-function load_battery_levels_for_cards(?string $selectedSensorName): array {
+function load_battery_levels_for_cards(?string $selectedSensorName): array
+{
     if ($selectedSensorName === null) {
         return load_battery_levels();
     }
@@ -57,7 +63,8 @@ function load_battery_levels_for_cards(?string $selectedSensorName): array {
 }
 
 /* Battery part of a sensor card: level and state, or null when the sensor never reported one. */
-function battery_card_data(?array $batteryLevel): ?array {
+function battery_card_data(?array $batteryLevel): ?array
+{
     if ($batteryLevel === null) {
         return null;
     }
@@ -68,7 +75,8 @@ function battery_card_data(?array $batteryLevel): ?array {
 }
 
 /* Sensor selected with ?sensor=<sensor-name>, or null for the page with all sensors. */
-function selected_sensor_parameter(): ?string {
+function selected_sensor_parameter(): ?string
+{
     if (!array_key_exists('sensor', $_GET)) {
         return null;
     }
@@ -83,7 +91,8 @@ function selected_sensor_parameter(): ?string {
  * Home page: one chart card per active sensor, or only the sensor chosen with ?sensor=<sensor-name>,
  * plus configuration, database or sensor problems if any.
  */
-function handle_home_page(): void {
+function handle_home_page(): void
+{
     $configurationErrorMessage = null;
     if (!is_api_key_valid()) {
         $configurationErrorMessage = ui_text('configurationError');
@@ -129,5 +138,5 @@ function handle_home_page(): void {
     $jsonForScriptFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 
     require PORTAL_DIRECTORY . '/templates/home.php';
-    exit;
+    exit();
 }

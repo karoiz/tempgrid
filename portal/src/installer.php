@@ -1,22 +1,29 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Part of the TempGrid portal: loaded by index.php, never opened directly.
 if (!defined('PORTAL_DIRECTORY')) {
     http_response_code(403);
-    exit;
+    exit();
 }
 
 // Shown instead of the home page until the database file exists. It first only reports
 // what it found and what it would do; files are created only after the user clicks Install.
 
-function database_directory(): string {
+function database_directory(): string
+{
     return dirname(database_file_path());
 }
 
-function htaccess_path(): string {
+function htaccess_path(): string
+{
     return database_directory() . '/' . HTACCESS_FILE_NAME;
 }
 
-function is_database_inside_web_root(): ?bool {
+function is_database_inside_web_root(): ?bool
+{
     $webRoot = web_root();
     if ($webRoot === null) {
         return null;
@@ -26,7 +33,8 @@ function is_database_inside_web_root(): ?bool {
 }
 
 /* URL path of the database file (e.g. /data/tempgrid.db), or null when it is outside the web root. */
-function database_url_path(): ?string {
+function database_url_path(): ?string
+{
     if (is_database_inside_web_root() !== true) {
         return null;
     }
@@ -35,8 +43,9 @@ function database_url_path(): ?string {
     return $relativePath;
 }
 
-function detect_web_server(): string {
-    $serverSoftware = strtolower((string)($_SERVER['SERVER_SOFTWARE'] ?? ''));
+function detect_web_server(): string
+{
+    $serverSoftware = strtolower((string) ($_SERVER['SERVER_SOFTWARE'] ?? ''));
     if (strpos($serverSoftware, 'apache') !== false) {
         return WEB_SERVER_APACHE;
     }
@@ -50,7 +59,8 @@ function detect_web_server(): string {
 }
 
 /* Name of the system user PHP runs as, or null when it cannot be determined. */
-function php_process_user(): ?string {
+function php_process_user(): ?string
+{
     if (!function_exists('posix_geteuid') || !function_exists('posix_getpwuid')) {
         return null;
     }
@@ -66,7 +76,8 @@ function php_process_user(): ?string {
  * (inside the web root, or the web root is unknown), the server may read .htaccess
  * and no such file exists yet.
  */
-function is_htaccess_option_offered(): bool {
+function is_htaccess_option_offered(): bool
+{
     if (is_database_inside_web_root() === false) {
         return false;
     }
@@ -76,7 +87,8 @@ function is_htaccess_option_offered(): bool {
     return !file_exists(htaccess_path());
 }
 
-function make_check(string $status, string $titleKey, string $detail): array {
+function make_check(string $status, string $titleKey, string $detail): array
+{
     return [
         'status' => $status,
         'title'  => ui_text($titleKey),
@@ -84,35 +96,40 @@ function make_check(string $status, string $titleKey, string $detail): array {
     ];
 }
 
-function check_php_version(): array {
+function check_php_version(): array
+{
     if (version_compare(PHP_VERSION, MINIMUM_PHP_VERSION, '>=')) {
         return make_check(CHECK_OK, 'checkPhp', PHP_VERSION);
     }
     return make_check(CHECK_ERROR, 'checkPhp', ui_format('phpTooOld', PHP_VERSION, MINIMUM_PHP_VERSION));
 }
 
-function check_sqlite_support(): array {
+function check_sqlite_support(): array
+{
     if (extension_loaded('pdo_sqlite')) {
         return make_check(CHECK_OK, 'checkSqlite', 'pdo_sqlite');
     }
     return make_check(CHECK_ERROR, 'checkSqlite', ui_text('sqliteMissing'));
 }
 
-function check_configuration_file(): array {
+function check_configuration_file(): array
+{
     if (is_file(PORTAL_DIRECTORY . '/config.php')) {
         return make_check(CHECK_OK, 'checkConfig', ui_text('configLoaded'));
     }
     return make_check(CHECK_WARNING, 'checkConfig', ui_text('configMissing'));
 }
 
-function check_api_key(): array {
+function check_api_key(): array
+{
     if (!is_api_key_valid()) {
         return make_check(CHECK_ERROR, 'checkApiKey', ui_text('apiKeyInvalid'));
     }
     return make_check(CHECK_OK, 'checkApiKey', ui_text('apiKeySet'));
 }
 
-function check_database_directory(): array {
+function check_database_directory(): array
+{
     $directory = database_directory();
 
     if (is_dir($directory)) {
@@ -126,10 +143,15 @@ function check_database_directory(): array {
     if (is_writable($existingParentDirectory)) {
         return make_check(CHECK_OK, 'checkDirectory', ui_format('directoryWillBeCreated', $directory));
     }
-    return make_check(CHECK_ERROR, 'checkDirectory', ui_format('directoryCannotBeCreated', $directory, $existingParentDirectory));
+    return make_check(
+        CHECK_ERROR,
+        'checkDirectory',
+        ui_format('directoryCannotBeCreated', $directory, $existingParentDirectory),
+    );
 }
 
-function check_database_location(): array {
+function check_database_location(): array
+{
     $isInsideWebRoot = is_database_inside_web_root();
     if ($isInsideWebRoot === null) {
         return make_check(CHECK_WARNING, 'checkLocation', ui_text('locationUnknown'));
@@ -141,7 +163,8 @@ function check_database_location(): array {
 }
 
 /* Only relevant when the database is inside the web root. */
-function check_http_protection(): array {
+function check_http_protection(): array
+{
     $webServer = detect_web_server();
 
     if ($webServer === WEB_SERVER_NGINX) {
@@ -153,11 +176,12 @@ function check_http_protection(): array {
     if ($webServer === WEB_SERVER_APACHE) {
         return make_check(CHECK_WARNING, 'checkProtection', ui_text('protectionHtaccessMissing'));
     }
-    $serverSoftware = (string)($_SERVER['SERVER_SOFTWARE'] ?? '?');
+    $serverSoftware = (string) ($_SERVER['SERVER_SOFTWARE'] ?? '?');
     return make_check(CHECK_WARNING, 'checkProtection', ui_format('protectionUnknownServer', $serverSoftware));
 }
 
-function run_installation_checks(): array {
+function run_installation_checks(): array
+{
     $checks = [
         check_php_version(),
         check_sqlite_support(),
@@ -172,7 +196,8 @@ function run_installation_checks(): array {
     return $checks;
 }
 
-function has_failed_check(array $checks): bool {
+function has_failed_check(array $checks): bool
+{
     foreach ($checks as $check) {
         if ($check['status'] === CHECK_ERROR) {
             return true;
@@ -182,7 +207,8 @@ function has_failed_check(array $checks): bool {
 }
 
 /* nginx has no .htaccess; this block goes into the server configuration instead. */
-function nginx_protection_snippet(): string {
+function nginx_protection_snippet(): string
+{
     $databaseUrlPath = database_url_path();
     $directoryUrlPath = dirname($databaseUrlPath);
     // Block the whole directory; if the database sits directly in the web root, block the file
@@ -197,7 +223,8 @@ function nginx_protection_snippet(): string {
 }
 
 /* Shell commands for creating the database directory by hand when PHP cannot do it. */
-function manual_setup_commands(): string {
+function manual_setup_commands(): string
+{
     $quotedDirectory = escapeshellarg(database_directory());
     $commands = 'mkdir -p ' . $quotedDirectory . "\n";
     $phpUser = php_process_user();
@@ -209,7 +236,8 @@ function manual_setup_commands(): string {
 }
 
 /* Text of the last PHP warning, used to explain why a file operation failed. */
-function last_php_error_message(): string {
+function last_php_error_message(): string
+{
     $lastError = error_get_last();
     if ($lastError === null) {
         return '?';
@@ -217,7 +245,8 @@ function last_php_error_message(): string {
     return $lastError['message'];
 }
 
-function make_report_entry(string $status, string $text): array {
+function make_report_entry(string $status, string $text): array
+{
     return [
         'status' => $status,
         'text'   => $text,
@@ -228,14 +257,18 @@ function make_report_entry(string $status, string $text): array {
  * Creates the directory, the optional .htaccess and the database, in this order, so the database
  * never exists unprotected. Stops at the first failure. Never overwrites an existing file.
  */
-function run_installation(bool $createHtaccess): array {
+function run_installation(bool $createHtaccess): array
+{
     $report = [];
     $directory = database_directory();
 
     if (!is_dir($directory)) {
         $directoryCreated = @mkdir($directory, DATABASE_DIRECTORY_PERMISSIONS, true);
         if (!$directoryCreated) {
-            $report[] = make_report_entry(CHECK_ERROR, ui_format('reportDirectoryFailed', $directory, last_php_error_message()));
+            $report[] = make_report_entry(
+                CHECK_ERROR,
+                ui_format('reportDirectoryFailed', $directory, last_php_error_message()),
+            );
             return $report;
         }
         // mkdir() applies the umask; set the intended permissions explicitly.
@@ -248,7 +281,10 @@ function run_installation(bool $createHtaccess): array {
         // Mode 'x' fails if the file already exists, so nothing is ever overwritten.
         $htaccessFile = @fopen($htaccessPath, 'x');
         if ($htaccessFile === false) {
-            $report[] = make_report_entry(CHECK_ERROR, ui_format('reportHtaccessFailed', $htaccessPath, last_php_error_message()));
+            $report[] = make_report_entry(
+                CHECK_ERROR,
+                ui_format('reportHtaccessFailed', $htaccessPath, last_php_error_message()),
+            );
             return $report;
         }
         fwrite($htaccessFile, HTACCESS_CONTENT);
@@ -260,7 +296,10 @@ function run_installation(bool $createHtaccess): array {
         $connection = open_database_connection();
         create_database_schema($connection);
     } catch (Throwable $error) {
-        $report[] = make_report_entry(CHECK_ERROR, ui_format('reportDatabaseFailed', database_file_path(), $error->getMessage()));
+        $report[] = make_report_entry(
+            CHECK_ERROR,
+            ui_format('reportDatabaseFailed', database_file_path(), $error->getMessage()),
+        );
         return $report;
     }
     $report[] = make_report_entry(CHECK_OK, ui_format('reportDatabaseCreated', database_file_path()));
@@ -268,7 +307,8 @@ function run_installation(bool $createHtaccess): array {
     return $report;
 }
 
-function report_has_failure(array $report): bool {
+function report_has_failure(array $report): bool
+{
     foreach ($report as $entry) {
         if ($entry['status'] === CHECK_ERROR) {
             return true;
@@ -277,7 +317,8 @@ function report_has_failure(array $report): bool {
     return false;
 }
 
-function check_status_symbol(string $status): string {
+function check_status_symbol(string $status): string
+{
     if ($status === CHECK_OK) {
         return '✔';
     }
@@ -288,7 +329,8 @@ function check_status_symbol(string $status): string {
 }
 
 /* Installer page: checks and planned actions, or (after Install) the report of what was done. */
-function handle_installer(): void {
+function handle_installer(): void
+{
     header('Cache-Control: no-store');
 
     $installRequested = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['install']);
@@ -308,8 +350,16 @@ function handle_installer(): void {
     $htaccessCheckedByDefault = $isInsideWebRoot;
     $databaseUrlPath = database_url_path();
 
-    render_installer_page($checks, $canInstall, $showManualSetup, $showNginxSnippet, $htaccessCheckedByDefault, $databaseUrlPath, $report);
-    exit;
+    render_installer_page(
+        $checks,
+        $canInstall,
+        $showManualSetup,
+        $showNginxSnippet,
+        $htaccessCheckedByDefault,
+        $databaseUrlPath,
+        $report,
+    );
+    exit();
 }
 
 /* Renders templates/installer.php with the variables below. */
@@ -320,7 +370,7 @@ function render_installer_page(
     bool $showNginxSnippet,
     bool $htaccessCheckedByDefault,
     ?string $databaseUrlPath,
-    ?array $report
+    ?array $report,
 ): void {
     $installationSucceeded = $report !== null && !report_has_failure($report);
     require PORTAL_DIRECTORY . '/templates/installer.php';

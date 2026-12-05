@@ -1,8 +1,12 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Part of the TempGrid portal: loaded by index.php, never opened directly.
 if (!defined('PORTAL_DIRECTORY')) {
     http_response_code(403);
-    exit;
+    exit();
 }
 
 /*
@@ -10,7 +14,8 @@ if (!defined('PORTAL_DIRECTORY')) {
  * ?latest=<sensor-name>[&raw=1][&format=text]
  * JSON by default; with format=text just the temperature, e.g. "21.4".
  */
-function handle_latest_request(): void {
+function handle_latest_request(): void
+{
     allow_cross_origin_reading();
 
     $format = $_GET['format'] ?? LATEST_FORMAT_JSON;
@@ -42,7 +47,7 @@ function handle_latest_request(): void {
     }
 
     if ($format === LATEST_FORMAT_TEXT) {
-        respond_plain_text(200, (string)$reading['temperature']);
+        respond_plain_text(200, (string) $reading['temperature']);
     }
 
     // Field names are part of the protocol (docs/protocol.md).
@@ -50,7 +55,8 @@ function handle_latest_request(): void {
 }
 
 /* Errors in the requested format: "ERR <code>" as text, or {"error":"<code>"} as JSON. */
-function respond_latest_error(string $format, int $statusCode, string $errorCode): void {
+function respond_latest_error(string $format, int $statusCode, string $errorCode): void
+{
     if ($format === LATEST_FORMAT_TEXT) {
         respond_plain_text($statusCode, 'ERR ' . $errorCode);
     }
@@ -58,14 +64,15 @@ function respond_latest_error(string $format, int $statusCode, string $errorCode
 }
 
 /* Latest reading of a sensor, or null when it has no samples. Same value as on its home page card. */
-function load_latest_reading(string $sensorName, bool $applyMedianFilter, int $now): ?array {
+function load_latest_reading(string $sensorName, bool $applyMedianFilter, int $now): ?array
+{
     $latestSamples = load_latest_samples($sensorName);
     if (count($latestSamples) === 0) {
         return null;
     }
 
     $latestSample = $latestSamples[0];
-    $lastReadingTimestamp = (int)$latestSample['ts'];
+    $lastReadingTimestamp = (int) $latestSample['ts'];
     $lastDayPoints = load_sensor_points($sensorName, $now - SECONDS_PER_DAY, $applyMedianFilter);
     $secondsSinceLastReading = $now - $lastReadingTimestamp;
 
@@ -81,7 +88,8 @@ function load_latest_reading(string $sensorName, bool $applyMedianFilter, int $n
 }
 
 /* Battery fields of ?latest=: all null when the sensor never reported a battery level. */
-function battery_fields(?array $batteryLevel): array {
+function battery_fields(?array $batteryLevel): array
+{
     if ($batteryLevel === null) {
         return [
             'battery'       => null,

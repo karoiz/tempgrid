@@ -4,7 +4,7 @@ The central part of TempGrid: a PHP application with an SQLite database. It acce
 
 ## Requirements
 
-- PHP 7.4 or newer with the SQLite (PDO) extension
+- PHP 8.3 or newer with the SQLite (PDO) extension
 - A web server serving `index.php` as the home page
 - PHP must be able to create the database directory (default `data/` next to `index.php`), or the directory must already exist and be writable by PHP
 
@@ -27,7 +27,7 @@ All files are served by the portal itself: browsers load nothing from other serv
 
 ## Installation
 
-1. Copy the contents of the `portal` folder to the web server's document root.
+1. Copy the contents of the `portal` folder to the web server's document root. Only this folder is deployed: the files in the repository root (`composer.json`, `vendor/` and others) are development tools and do not belong on the server.
 2. Copy `config.example.php` to `config.php` in the same folder and set your values (at least `API_KEY`, which is required). Settings missing from `config.php` fall back to the defaults in `src/settings.php`.
 3. Open the portal in a browser. Until the database exists, the home page shows the installer instead of charts. It lists what it checked (PHP version, SQLite support, configuration, API key, database directory and whether it is reachable over HTTP) and exactly what it will create:
    - the database directory, with permissions `750`, if it does not exist;

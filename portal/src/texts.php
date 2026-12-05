@@ -1,8 +1,12 @@
 <?php
+
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Part of the TempGrid portal: loaded by index.php, never opened directly.
 if (!defined('PORTAL_DIRECTORY')) {
     http_response_code(403);
-    exit;
+    exit();
 }
 
 // User interface texts. Protocol responses (OK, ERR …) are not translated.
@@ -182,24 +186,28 @@ const BROWSER_TEXT_KEYS = [
     'keyHint',
 ];
 
-function current_language(): string {
+function current_language(): string
+{
     if (array_key_exists(LANGUAGE, UI_TEXT)) {
         return LANGUAGE;
     }
     return 'en';
 }
 
-function ui_text(string $key): string {
+function ui_text(string $key): string
+{
     return UI_TEXT[current_language()][$key];
 }
 
 /* Translated UI text with %s placeholders filled in. */
-function ui_format(string $key, string ...$values): string {
+function ui_format(string $key, string ...$values): string
+{
     return sprintf(ui_text($key), ...$values);
 }
 
 /* The texts listed in BROWSER_TEXT_KEYS, in the current language, for the home page script. */
-function browser_texts(): array {
+function browser_texts(): array
+{
     $texts = [];
     foreach (BROWSER_TEXT_KEYS as $key) {
         $texts[$key] = ui_text($key);

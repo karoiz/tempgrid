@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // TempGrid home page: sensor cards, charts and the details dialog.
 // Data from the server (SENSOR_CARDS, TEXT, STALE_AFTER_MS, SHOW_EMPTY_STATE, IS_SINGLE_SENSOR_VIEW) is defined
 // in an inline script in templates/home.php, before this file.
