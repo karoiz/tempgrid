@@ -2,8 +2,8 @@
 /*
  * TempGrid – simple temperature monitoring portal.
  *
- * Store a sample (GET or POST):
- *   https://your-domain/?s=<sensor-name>&t=<temperature °C>&k=<api-key>
+ * Store a sample (GET or POST), with a temperature, a battery level or both:
+ *   https://your-domain/?k=<api-key>&s=<sensor-name>&t=<temperature °C>&b=<battery %>
  *
  * Sensor history as JSON:
  *   https://your-domain/?history=<sensor-name>&days=7       (median-filtered)
@@ -44,7 +44,7 @@ date_default_timezone_set(TIMEZONE);
 
 // ===================== ROUTING =====================
 
-// 1. Store a sample: ?s=<sensor-name>&t=<temperature °C>&k=<api-key>
+// 1. Store a sample: ?k=<api-key>&s=<sensor-name>&t=<temperature °C>&b=<battery %>
 //    Short one-letter parameters are for collectors; longer names are for reading data.
 if (is_sample_request()) {
     handle_store_sample();

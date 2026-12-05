@@ -9,7 +9,7 @@ if (!defined('PORTAL_DIRECTORY')) {
 // Defaults for settings missing from config.php (loaded by index.php before this file).
 defined('API_KEY')         || define('API_KEY', '');        // required; the portal does not accept samples without a valid key;
                                                              // generate one with: openssl rand -hex 6
-defined('DB_PATH')         || define('DB_PATH', PORTAL_DIRECTORY . '/data/temps.db');
+defined('DB_PATH')         || define('DB_PATH', PORTAL_DIRECTORY . '/data/tempgrid.db');
 defined('TIMEZONE')        || define('TIMEZONE', 'Europe/Warsaw');
 defined('MIN_INTERVAL_MINUTES') || define('MIN_INTERVAL_MINUTES', 9);  // between stored samples of one sensor; fractions allowed; 0 = store all
 defined('RETENTION_DAYS')  || define('RETENTION_DAYS', 90);
@@ -19,6 +19,9 @@ defined('MEDIAN_FILTER')   || define('MEDIAN_FILTER', true);
 defined('PAGE_TITLE')      || define('PAGE_TITLE', 'TempGrid');
 defined('LANGUAGE')        || define('LANGUAGE', 'en');     // user interface language: 'en' or 'pl'
 defined('LABELS')          || define('LABELS', []);         // optional display names: sensor name => label
+// Battery level thresholds in percent: below LOW = low (replace the battery), below MIDDLE = middle, otherwise high.
+defined('BATTERY_LOW_PERCENT')    || define('BATTERY_LOW_PERCENT', 20);
+defined('BATTERY_MIDDLE_PERCENT') || define('BATTERY_MIDDLE_PERCENT', 50);
 
 // ===================== CONSTANTS =====================
 const SECONDS_PER_MINUTE = 60;
@@ -28,11 +31,25 @@ const TEMPERATURE_MIN = -100;
 const TEMPERATURE_MAX = 200;
 // Temperature: optional minus, digits, optionally a decimal point or comma and more digits (e.g. -1,5).
 const TEMPERATURE_PATTERN = '/^-?[0-9]+([.,][0-9]+)?$/';
+// Battery level: a whole number of percent, 0 to 100 (no sign, no decimal part).
+const BATTERY_LEVEL_MIN = 0;
+const BATTERY_LEVEL_MAX = 100;
+const BATTERY_LEVEL_PATTERN = '/^[0-9]{1,3}$/';
+// Battery states derived from BATTERY_LOW_PERCENT and BATTERY_MIDDLE_PERCENT.
+const BATTERY_STATE_LOW = 'low';
+const BATTERY_STATE_MIDDLE = 'middle';
+const BATTERY_STATE_HIGH = 'high';
 // Sample request parameters: one letter each, so collectors send as little text as possible.
+const PARAMETER_KEY = 'k';
 const PARAMETER_SENSOR = 's';
 const PARAMETER_TEMPERATURE = 't';
-const PARAMETER_KEY = 'k';
-const SAMPLE_PARAMETERS = [PARAMETER_SENSOR, PARAMETER_TEMPERATURE, PARAMETER_KEY];
+const PARAMETER_BATTERY = 'b';
+// Any of these makes a request a sample request.
+const SAMPLE_PARAMETERS = [PARAMETER_KEY, PARAMETER_SENSOR, PARAMETER_TEMPERATURE, PARAMETER_BATTERY];
+// Required in every sample request.
+const REQUIRED_SAMPLE_PARAMETERS = [PARAMETER_KEY, PARAMETER_SENSOR];
+// At least one of these is required: the values a sample carries.
+const MEASUREMENT_PARAMETERS = [PARAMETER_TEMPERATURE, PARAMETER_BATTERY];
 // Sensor name: lowercase letters and digits, words separated by single hyphens (e.g. home-garage).
 const SENSOR_NAME_PATTERN = '/^[a-z0-9]+(-[a-z0-9]+)*$/';
 const SENSOR_NAME_MAX_LENGTH = 40;

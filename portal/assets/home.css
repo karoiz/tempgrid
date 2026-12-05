@@ -65,6 +65,44 @@
   padding: 1px 7px;
 }
 
+.battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.battery-icon {
+  flex: none;
+}
+
+.battery-body {
+  fill: none;
+  stroke: currentColor;
+}
+
+.battery-terminal {
+  fill: currentColor;
+}
+
+.battery-high .battery-fill {
+  fill: var(--ok);
+}
+
+.battery-middle .battery-fill {
+  fill: var(--warning-text);
+}
+
+.battery-low .battery-fill {
+  fill: var(--error);
+}
+
+.battery-low {
+  background: var(--warning-background);
+  color: var(--warning-text);
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+
 .card-chart {
   position: relative;
   height: clamp(220px, 32vh, 360px);

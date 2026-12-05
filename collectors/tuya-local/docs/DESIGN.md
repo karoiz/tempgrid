@@ -48,7 +48,7 @@ GET <portal.url>?s=<prefix+name>&t=<temp, at most 2 decimals>&k=<api_key>
 | Portal answer | Collector action |
 |---|---|
 | HTTP 2xx (`OK`, `OK skipped`) | done |
-| HTTP 400 / 403 (`ERR missing`, `ERR name`, `ERR temp`, `ERR range`, `ERR key`) | log `FAILED`, no retry |
+| HTTP 400 / 403 (`ERR missing`, `ERR k`, `ERR s`, `ERR t`) | log `FAILED`, no retry |
 | HTTP 5xx (`ERR config`, `ERR db`, `ERR setup`), timeout, connection error | retry up to `retries` x every `retry_delay_s` |
 
 The HTTP status alone decides, as the protocol requires; the body is only
@@ -216,7 +216,7 @@ overlay), `df` of `/overlay`:
 No hardware needed for logic tests: replace `tinytuya` with a stub module
 (class `Device` with `status()`, `receive()`, `heartbeat()`) and point
 `portal.url` at a local HTTP server that answers like the portal (`OK`,
-`OK skipped`, `ERR key` with 403, `ERR db` with 500). Verified this way:
+`OK skipped`, `ERR k` with 403, `ERR db` with 500). Verified this way:
 config validation, forwarding of every reading, unknown cid handling, retry
 on 5xx, no retry on 4xx, dropping of late samples, multi-station operation.
 For 0.1.0 also: `s`/`t`/`k` request format, portal name and key rules,

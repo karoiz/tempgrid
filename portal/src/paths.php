@@ -9,8 +9,8 @@ if (!defined('PORTAL_DIRECTORY')) {
 
 /*
  * Path with backslashes turned into slashes, repeated slashes collapsed and "." / ".." segments
- * resolved, e.g. "//data/./temps.db" becomes "/data/temps.db". Works for paths that do not exist yet.
- * Needed because __DIR__ is "/" on some hostings, so __DIR__ . '/data/temps.db' gives "//data/temps.db".
+ * resolved, e.g. "//data/./tempgrid.db" becomes "/data/tempgrid.db". Works for paths that do not exist yet.
+ * Needed because __DIR__ is "/" on some hostings, so __DIR__ . '/data/tempgrid.db' gives "//data/tempgrid.db".
  */
 function clean_path(string $path): string {
     $pathWithSlashes = str_replace('\\', '/', $path);

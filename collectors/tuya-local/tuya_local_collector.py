@@ -327,7 +327,7 @@ class PortalClient:
                 time.sleep(self.retry_delay)
                 continue
 
-            # HTTP 400/403 ("ERR key", "ERR name", ...): retrying cannot help.
+            # HTTP 400/403 ("ERR k", "ERR s", ...): retrying cannot help.
             return False, f"HTTP {status} {first_line!r}"
 
         return False, "retries exhausted"

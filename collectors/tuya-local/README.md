@@ -333,7 +333,7 @@ accept very few local connections (see Troubleshooting).
 2026-12-04 14:00:00 start v0.1.0: config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal http://your-domain/
 2026-12-04 14:00:00 weather-station: connected to 192.168.1.50
 2026-12-04 14:00:41 sent    home-garage        -0.4 C  OK              (only with -v, or after a failure)
-2026-12-04 14:02:10 FAILED  home-cellar           1 C  HTTP 403 'ERR key'
+2026-12-04 14:02:10 FAILED  home-cellar           1 C  HTTP 403 'ERR k'
 2026-12-04 14:05:00 weather-station: unknown sensor cid=AB9917 (2.1 C) - add it to 'sensors' to forward it
 2026-12-04 14:09:00 weather-station: disconnected (...), retry in 30 s
 ```
@@ -356,8 +356,8 @@ Interval statistics from a verbose log:
 | `unknown sensor cid=...` | add the cid to `sensors` |
 | a station stops answering locally **and** in the cloud, ping still works | the station's Wi-Fi module hung (seen after many concurrent / repeated connection attempts). Stop all clients and wait 10-15 min; if it does not recover, power-cycle it, or force a Wi-Fi reconnect from an OpenWrt AP: `ubus call hostapd.<iface> del_client '{"addr":"<mac>","reason":1,"deauth":true,"ban_time":120000}'` |
 | `WARN: Unable to import requests library` | harmless - only needed for Tuya cloud functions |
-| `FAILED ... HTTP 403 'ERR key'` | `portal.api_key` differs from the portal's `API_KEY` |
-| `FAILED ... HTTP 400 'ERR range'` | the value is outside -100 to 200 degC - check `scale` and `temperature_dp` |
+| `FAILED ... HTTP 403 'ERR k'` | `portal.api_key` differs from the portal's `API_KEY` |
+| `FAILED ... HTTP 400 'ERR t'` | the value is outside -100 to 200 degC - check `scale` and `temperature_dp` |
 | `FAILED ... HTTP 503 'ERR setup'` | the portal is not installed yet; finish its installer |
 | `FAILED ... no connection` | portal unreachable; samples older than `max_queue_delay_s` are dropped |
 

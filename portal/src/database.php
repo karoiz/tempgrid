@@ -41,8 +41,10 @@ function database(): PDO {
 }
 
 /*
- * Creates the table and indexes. Table and column names (readings: sensor, ts, temp) are part of
- * the schema contract. WAL mode is stored in the database file, so setting it once here is enough.
+ * Creates the tables and indexes. Table and column names are part of the schema contract:
+ *   readings       (sensor, ts, temp)  – temperature history, many rows per sensor;
+ *   battery_levels (sensor, ts, level) – only the latest battery level, one row per sensor.
+ * WAL mode is stored in the database file, so setting it once here is enough.
  */
 function create_database_schema(PDO $connection): void {
     $connection->exec('PRAGMA journal_mode=WAL');
@@ -52,6 +54,10 @@ function create_database_schema(PDO $connection): void {
                            temp   REAL    NOT NULL)');
     $connection->exec('CREATE INDEX IF NOT EXISTS idx_sensor_ts ON readings(sensor, ts)');
     $connection->exec('CREATE INDEX IF NOT EXISTS idx_ts ON readings(ts)');
+    $connection->exec('CREATE TABLE IF NOT EXISTS battery_levels (
+                           sensor TEXT    NOT NULL PRIMARY KEY,
+                           ts     INTEGER NOT NULL,
+                           level  INTEGER NOT NULL)');
 }
 
 /* Unix timestamp of the sensor's most recent stored sample, or 0 if it has none. */
@@ -66,10 +72,65 @@ function store_sample(string $sensorName, int $timestamp, float $temperature): v
     $query->execute([$sensorName, $timestamp, $temperature]);
 }
 
+/* Replaces the sensor's battery level: only the latest one is kept. */
+function store_battery_level(string $sensorName, int $timestamp, int $batteryLevel): void {
+    $query = database()->prepare(
+        'INSERT INTO battery_levels (sensor, ts, level) VALUES (?, ?, ?)
+         ON CONFLICT(sensor) DO UPDATE SET ts = excluded.ts, level = excluded.level'
+    );
+    $query->execute([$sensorName, $timestamp, $batteryLevel]);
+}
+
+/* Deletes samples, and battery levels not updated, for longer than RETENTION_DAYS. */
 function delete_expired_samples(int $now): void {
     $oldestKeptTimestamp = $now - RETENTION_DAYS * SECONDS_PER_DAY;
-    $query = database()->prepare('DELETE FROM readings WHERE ts < ?');
-    $query->execute([$oldestKeptTimestamp]);
+
+    $readingsQuery = database()->prepare('DELETE FROM readings WHERE ts < ?');
+    $readingsQuery->execute([$oldestKeptTimestamp]);
+
+    $batteryLevelsQuery = database()->prepare('DELETE FROM battery_levels WHERE ts < ?');
+    $batteryLevelsQuery->execute([$oldestKeptTimestamp]);
+}
+
+/* Latest battery level of every sensor that reported one: sensor name => ['level' => int, 'ts' => int]. */
+function load_battery_levels(): array {
+    $rows = database()
+        ->query('SELECT sensor, ts, level FROM battery_levels')
+        ->fetchAll(PDO::FETCH_ASSOC);
+
+    $batteryLevels = [];
+    foreach ($rows as $row) {
+        $batteryLevels[$row['sensor']] = [
+            'level' => (int)$row['level'],
+            'ts'    => (int)$row['ts'],
+        ];
+    }
+    return $batteryLevels;
+}
+
+/* Latest battery level of one sensor (['level' => int, 'ts' => int]), or null if it never reported one. */
+function load_battery_level(string $sensorName): ?array {
+    $query = database()->prepare('SELECT ts, level FROM battery_levels WHERE sensor = ?');
+    $query->execute([$sensorName]);
+    $row = $query->fetch(PDO::FETCH_ASSOC);
+    if ($row === false) {
+        return null;
+    }
+    return [
+        'level' => (int)$row['level'],
+        'ts'    => (int)$row['ts'],
+    ];
+}
+
+/* Battery state for a level, by the thresholds BATTERY_LOW_PERCENT and BATTERY_MIDDLE_PERCENT. */
+function battery_state(int $batteryLevel): string {
+    if ($batteryLevel < BATTERY_LOW_PERCENT) {
+        return BATTERY_STATE_LOW;
+    }
+    if ($batteryLevel < BATTERY_MIDDLE_PERCENT) {
+        return BATTERY_STATE_MIDDLE;
+    }
+    return BATTERY_STATE_HIGH;
 }
 
 /* Converts a database row to a chart point: [time in ms since 1970-01-01 UTC, temperature in °C]. */

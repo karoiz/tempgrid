@@ -69,12 +69,29 @@ function load_latest_reading(string $sensorName, bool $applyMedianFilter, int $n
     $lastDayPoints = load_sensor_points($sensorName, $now - SECONDS_PER_DAY, $applyMedianFilter);
     $secondsSinceLastReading = $now - $lastReadingTimestamp;
 
-    return [
+    $reading = [
         'sensor'      => $sensorName,
         'label'       => LABELS[$sensorName] ?? $sensorName,
         'time'        => $lastReadingTimestamp * MILLISECONDS_PER_SECOND,
         'temperature' => current_temperature($latestSample, $lastDayPoints),
         'filtered'    => $applyMedianFilter,
         'stale'       => $secondsSinceLastReading > STALE_MINUTES * SECONDS_PER_MINUTE,
+    ];
+    return $reading + battery_fields(load_battery_level($sensorName));
+}
+
+/* Battery fields of ?latest=: all null when the sensor never reported a battery level. */
+function battery_fields(?array $batteryLevel): array {
+    if ($batteryLevel === null) {
+        return [
+            'battery'       => null,
+            'battery_state' => null,
+            'battery_time'  => null,
+        ];
+    }
+    return [
+        'battery'       => $batteryLevel['level'],
+        'battery_state' => battery_state($batteryLevel['level']),
+        'battery_time'  => $batteryLevel['ts'] * MILLISECONDS_PER_SECOND,
     ];
 }

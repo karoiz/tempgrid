@@ -12,6 +12,7 @@ if (!defined('PORTAL_DIRECTORY')) {
  */
 function load_sensor_cards(int $now, ?string $selectedSensorName): array {
     $latestSamples = load_latest_samples($selectedSensorName);
+    $batteryLevels = load_battery_levels();
     $hideSilentSensors = $selectedSensorName === null;
 
     $hideIfLastSampleBefore = $now - HIDE_AFTER_DAYS * SECONDS_PER_DAY;
@@ -36,10 +37,22 @@ function load_sensor_cards(int $now, ?string $selectedSensorName): array {
             'currentTemperature' => $currentTemperature,
             'lastReadingMs'      => $lastReadingTimestamp * MILLISECONDS_PER_SECOND,
             'lastDayPoints'      => $lastDayPoints,
+            'battery'            => battery_card_data($batteryLevels[$sensorName] ?? null),
         ];
     }
 
     return $cards;
+}
+
+/* Battery part of a sensor card: level and state, or null when the sensor never reported one. */
+function battery_card_data(?array $batteryLevel): ?array {
+    if ($batteryLevel === null) {
+        return null;
+    }
+    return [
+        'level' => $batteryLevel['level'],
+        'state' => battery_state($batteryLevel['level']),
+    ];
 }
 
 /* Sensor selected with ?sensor=<sensor-name>, or null for the page with all sensors. */

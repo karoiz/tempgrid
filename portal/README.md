@@ -1,6 +1,6 @@
 # Portal
 
-The central part of TempGrid: a PHP application with an SQLite database. It accepts temperature samples from collectors, keeps their history, draws charts on the public home page and serves sensor history as JSON.
+The central part of TempGrid: a PHP application with an SQLite database. It accepts temperature samples and battery levels from collectors, keeps the temperature history and the latest battery level of each sensor, draws charts on the public home page and serves sensor history as JSON.
 
 ## Requirements
 
@@ -32,10 +32,10 @@ All files are served by the portal itself: browsers load nothing from other serv
 3. Open the portal in a browser. Until the database exists, the home page shows the installer instead of charts. It lists what it checked (PHP version, SQLite support, configuration, API key, database directory and whether it is reachable over HTTP) and exactly what it will create:
    - the database directory, with permissions `750`, if it does not exist;
    - optionally a `.htaccess` file that blocks HTTP access to that directory (offered when the database is inside the web root; the file's content is shown before you confirm);
-   - the database file with the `readings` table.
+   - the database file with the `readings` and `battery_levels` tables.
 
    Nothing is created until you click **Install**; existing files are never overwritten. Afterwards the installer reports what it did and shows a link to the database file, which must return 403. If PHP cannot create the directory, the installer shows shell commands to create it by hand.
-4. Test: `curl "http://your-domain/?s=test-sensor&t=21.5&k=API_KEY"` should return `OK`, and `test-sensor` should appear on the home page.
+4. Test: `curl "http://your-domain/?k=API_KEY&s=test-sensor&t=21.5"` should return `OK`, and `test-sensor` should appear on the home page.
 
 Until the installation is done, samples are answered with `503 ERR setup` (see [docs/protocol.md](../docs/protocol.md)). To install again from scratch, delete the database file.
 
@@ -45,11 +45,13 @@ Until the installation is done, samples are answered with `503 ERR setup` (see [
 | --- | --- | --- |
 | `API_KEY` | none (required) | key that every sample must send in `k`; at least 8 letters and digits. Without a valid key the installer stops and samples are rejected with `ERR config` |
 | `MIN_INTERVAL_MINUTES` | 9 | at most one stored sample per sensor in this many minutes (fractions allowed); extra ones get `OK skipped` |
-| `RETENTION_DAYS` | 90 | older samples are deleted automatically |
+| `RETENTION_DAYS` | 90 | older samples, and battery levels not updated for this long, are deleted automatically |
 | `HIDE_AFTER_DAYS` | 7 | sensors silent this long disappear from the page (data stays) |
 | `STALE_MINUTES` | 30 | sensors silent this long are marked "no new data" |
 | `MEDIAN_FILTER` | on | charts show the median of 3 consecutive samples; raw values are kept |
-| `DB_PATH` | `data/temps.db` | SQLite database file |
+| `BATTERY_LOW_PERCENT` | 20 | a battery level below this is `low`: highlighted on the sensor card with "replace the battery" |
+| `BATTERY_MIDDLE_PERCENT` | 50 | a battery level below this (and not low) is `middle`, otherwise `high` |
+| `DB_PATH` | `data/tempgrid.db` | SQLite database file |
 | `TIMEZONE` | `Europe/Warsaw` | time zone of the date shown in the page header; samples are stored as Unix time and charts use the browser's time zone |
 | `PAGE_TITLE` | `TempGrid` | page title |
 | `LANGUAGE` | `en` | user interface language: `en` or `pl` |
@@ -66,11 +68,18 @@ Full protocol, responses and the JSON endpoint: [docs/protocol.md](../docs/proto
 | `/?history=<sensor-name>` | the sensor's history as JSON |
 | `/?latest=<sensor-name>` | the sensor's latest reading as JSON, or just the number with `&format=text`; other websites may read it (see "Reading data" in the protocol) |
 
-Clicking a card opens its history for 24 hours, 7 or 30 days.
+A sensor that has sent its battery level shows the latest one on its card (a battery icon filled to the level, coloured by state, and the percentage). Clicking a card opens its history for 24 hours, 7 or 30 days.
 
 ## Database
 
-SQLite file (`DB_PATH`), table `readings`. Samples cannot be edited or deleted through the protocol – do it manually in the database, e.g. with the `sqlite3` command-line tool.
+SQLite file (`DB_PATH`):
+
+| Table | Columns | Contents |
+| --- | --- | --- |
+| `readings` | `sensor`, `ts`, `temp` | temperature samples, many rows per sensor |
+| `battery_levels` | `sensor` (primary key), `ts`, `level` | only the latest battery level, one row per sensor |
+
+`ts` is Unix time in seconds. Samples cannot be edited or deleted through the protocol – do it manually in the database, e.g. with the `sqlite3` command-line tool.
 
 ## Security
 
@@ -88,4 +97,4 @@ SQLite file (`DB_PATH`), table `readings`. Samples cannot be edited or deleted t
   Require all denied
   ```
 
-  This only blocks access over HTTP – PHP still reads and writes the database directly from disk. Block the whole folder, not just the file: SQLite also creates `temps.db-wal` and `temps.db-shm` next to it. Nginx ignores `.htaccess`; there, deny the location in the server configuration. Check it after deployment: opening `https://your-domain/data/temps.db` must return 403, not download the file.
+  This only blocks access over HTTP – PHP still reads and writes the database directly from disk. Block the whole folder, not just the file: SQLite also creates `tempgrid.db-wal` and `tempgrid.db-shm` next to it. Nginx ignores `.htaccess`; there, deny the location in the server configuration. Check it after deployment: opening `https://your-domain/data/tempgrid.db` must return 403, not download the file.

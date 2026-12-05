@@ -25,7 +25,7 @@ function is_database_inside_web_root(): ?bool {
     return is_path_inside_directory($databasePath, $webRoot);
 }
 
-/* URL path of the database file (e.g. /data/temps.db), or null when it is outside the web root. */
+/* URL path of the database file (e.g. /data/tempgrid.db), or null when it is outside the web root. */
 function database_url_path(): ?string {
     if (is_database_inside_web_root() !== true) {
         return null;

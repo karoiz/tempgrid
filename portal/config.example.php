@@ -12,7 +12,7 @@ define('API_KEY', 'change-me');
 // SQLite database file; the directory must be writable by the web server.
 // Keep it outside the web root, or block HTTP access to its directory
 // (on Apache: a .htaccess file with `Require all denied` in that directory – see README).
-define('DB_PATH', __DIR__ . '/data/temps.db');
+define('DB_PATH', __DIR__ . '/data/tempgrid.db');
 
 // Time zone of the date shown in the page header. Samples are stored as Unix time
 // and charts use the browser's time zone.
@@ -38,6 +38,12 @@ define('PAGE_TITLE', 'TempGrid');
 
 // User interface language: 'en' or 'pl'.
 define('LANGUAGE', 'en');
+
+// Battery level thresholds in percent (collectors send the level in parameter `b`, 0-100).
+// Below BATTERY_LOW_PERCENT the battery is "low" and should be replaced; below BATTERY_MIDDLE_PERCENT it is "middle";
+// otherwise "high".
+define('BATTERY_LOW_PERCENT', 20);
+define('BATTERY_MIDDLE_PERCENT', 50);
 
 // Optional display names shown instead of technical sensor names.
 define('LABELS', [

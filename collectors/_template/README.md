@@ -43,6 +43,8 @@ Send one sample to a test sensor name (e.g. `test-<collector>`) and check that t
 
 | Response | Cause |
 | --- | --- |
-| `ERR key` | wrong or missing key |
-| `ERR name` | sensor name breaks the naming rules |
+| `ERR k` | wrong key |
+| `ERR s` | sensor name breaks the naming rules |
+| `ERR t` | temperature not a number or outside −100 to 200 °C – check the conversion |
+| `ERR b` | battery level `b` is not a whole number 0–100 – fix the conversion to percent |
 | `OK skipped` | less than the portal's minimum interval (9 min by default) since the previous sample of this sensor – normal |

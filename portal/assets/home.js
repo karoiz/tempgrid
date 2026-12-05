@@ -16,6 +16,21 @@ const MAX_TIME_TICKS = 16;
 // denser charts show just the line, and the point under the cursor is still highlighted.
 const MAX_POINTS_WITH_DOTS = 300;
 const POINT_DOT_RADIUS = 2;
+// Battery state sent by the server for a level below BATTERY_LOW_PERCENT.
+const BATTERY_STATE_LOW = 'low';
+// Battery icon (SVG, in its own units): body with a terminal on the right; the fill inside
+// the body grows with the level and its colour follows the state (see home.css).
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const BATTERY_ICON_WIDTH = 24;
+const BATTERY_ICON_HEIGHT = 12;
+const BATTERY_BODY_WIDTH = 21;
+const BATTERY_BODY_STROKE = 1.5;
+const BATTERY_FILL_PADDING = 2.5;
+const BATTERY_TERMINAL_WIDTH = 2;
+const BATTERY_TERMINAL_HEIGHT = 5;
+// Even an empty battery shows a sliver of fill, so the colour is still visible.
+const BATTERY_MIN_FILL_WIDTH = 1.5;
+const BATTERY_LEVEL_MAX = 100;
 // Shown in examples instead of the real key; the same in every language.
 const KEY_PLACEHOLDER = 'API_KEY';
 
@@ -202,7 +217,7 @@ function createChart(canvas, points, isLarge, visibleRangeMs) {
 const cardsContainer = document.getElementById('sensor-cards');
 
 function showEmptyState() {
-  const exampleUrl = location.origin + location.pathname + '?s=test&t=21.5&k=' + KEY_PLACEHOLDER;
+  const exampleUrl = location.origin + location.pathname + '?k=' + KEY_PLACEHOLDER + '&s=test&t=21.5';
 
   const emptyState = document.createElement('div');
   emptyState.className = 'empty-state';
@@ -241,6 +256,76 @@ function fillCardMeta(metaElement, sensor) {
     const maximumText = formatTemperature(range.maximum);
     appendMetaItem(metaElement, `${TEXT.period24h}: ${TEXT.minimum} ${minimumText} / ${TEXT.maximum} ${maximumText}`);
   }
+
+  if (sensor.battery) {
+    appendBatteryItem(metaElement, sensor.battery);
+  }
+}
+
+function createSvgElement(tagName, attributes) {
+  const element = document.createElementNS(SVG_NAMESPACE, tagName);
+  for (const [name, value] of Object.entries(attributes)) {
+    element.setAttribute(name, String(value));
+  }
+  return element;
+}
+
+/* Battery icon whose fill is proportional to the level (0–100). */
+function createBatteryIcon(level) {
+  const icon = createSvgElement('svg', {
+    class: 'battery-icon',
+    viewBox: `0 0 ${BATTERY_ICON_WIDTH} ${BATTERY_ICON_HEIGHT}`,
+    width: BATTERY_ICON_WIDTH,
+    height: BATTERY_ICON_HEIGHT,
+    'aria-hidden': 'true',
+  });
+
+  const halfStroke = BATTERY_BODY_STROKE / 2;
+  const body = createSvgElement('rect', {
+    class: 'battery-body',
+    x: halfStroke,
+    y: halfStroke,
+    width: BATTERY_BODY_WIDTH - BATTERY_BODY_STROKE,
+    height: BATTERY_ICON_HEIGHT - BATTERY_BODY_STROKE,
+    rx: 2,
+    'stroke-width': BATTERY_BODY_STROKE,
+  });
+
+  const terminal = createSvgElement('rect', {
+    class: 'battery-terminal',
+    x: BATTERY_BODY_WIDTH,
+    y: (BATTERY_ICON_HEIGHT - BATTERY_TERMINAL_HEIGHT) / 2,
+    width: BATTERY_TERMINAL_WIDTH,
+    height: BATTERY_TERMINAL_HEIGHT,
+    rx: 1,
+  });
+
+  const maximumFillWidth = BATTERY_BODY_WIDTH - 2 * BATTERY_FILL_PADDING;
+  const proportionalFillWidth = maximumFillWidth * level / BATTERY_LEVEL_MAX;
+  const fill = createSvgElement('rect', {
+    class: 'battery-fill',
+    x: BATTERY_FILL_PADDING,
+    y: BATTERY_FILL_PADDING,
+    width: Math.max(BATTERY_MIN_FILL_WIDTH, proportionalFillWidth),
+    height: BATTERY_ICON_HEIGHT - 2 * BATTERY_FILL_PADDING,
+    rx: 1,
+  });
+
+  icon.append(body, terminal, fill);
+  return icon;
+}
+
+/* Latest battery level: an icon and the percentage; a low battery is highlighted with a hint. */
+function appendBatteryItem(metaElement, battery) {
+  let text = `${battery.level}%`;
+  if (battery.state === BATTERY_STATE_LOW) {
+    text += ' – ' + TEXT.replaceBattery;
+  }
+
+  appendMetaItem(metaElement, text, 'battery battery-' + battery.state);
+  const batteryItem = metaElement.lastElementChild;
+  batteryItem.title = TEXT.batteryLevel;
+  batteryItem.prepend(createBatteryIcon(battery.level));
 }
 
 /* Page of one sensor: ?sensor=<sensor-name> on the same address. */
