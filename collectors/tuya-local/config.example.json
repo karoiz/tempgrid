@@ -3,7 +3,7 @@
     "url": "https://your-domain/",
     "api_key": "API_KEY",
     "timeout_s": 15,
-    "retries": 3,
+    "attempts": 3,
     "retry_delay_s": 5,
     "max_queue_delay_s": 60
   },

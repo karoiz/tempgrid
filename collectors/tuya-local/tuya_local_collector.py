@@ -23,7 +23,9 @@ Design rules (see docs/DESIGN.md for the reasoning):
   * samples that waited in the queue longer than max_queue_delay_s are
     dropped, because the portal timestamps samples on arrival;
   * one connection per gateway - Tuya devices accept very few local
-    clients, so nothing else should talk to the gateway at the same time.
+    clients, so nothing else should talk to the gateway at the same time;
+  * if a worker thread dies, the whole process exits, so that procd or
+    systemd starts it again instead of it running without sending.
 
 Usage:
   tuya_local_collector.py [--config FILE] [-v]   run continuously
@@ -31,6 +33,7 @@ Usage:
   tuya_local_collector.py --dry-run -v           print readings, send nothing
 """
 import argparse
+import dataclasses
 import json
 import os
 import queue
@@ -51,10 +54,12 @@ except ImportError:
 # No version number before 1.0.0 (development, the protocol may still change).
 VERSION = "dev"
 
+MINIMUM_PYTHON_VERSION = (3, 13)
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG_PATHS = [
     "/etc/tempgrid/tuya-local.json",
-    os.path.join(SCRIPT_DIR, "config.json"),
+    os.path.join(SCRIPT_DIR, "config.local.json"),
 ]
 
 # Sensor names accepted by the portal (docs/protocol.md): lowercase letters
@@ -101,15 +106,28 @@ HTTP_SERVER_ERROR_MIN = 500
 RESPONSE_READ_LIMIT_BYTES = 200
 RESPONSE_LOG_LIMIT_CHARS = 60
 
+# Portal settings: default value and the smallest allowed value.
 PORTAL_DEFAULTS = {
     "timeout_s": 15,
-    "retries": 3,
+    "attempts": 3,
     "retry_delay_s": 5,
     "max_queue_delay_s": 60,
 }
+PORTAL_MINIMUMS = {
+    "timeout_s": 1,
+    "attempts": 1,
+    "retry_delay_s": 0,
+    "max_queue_delay_s": 1,
+}
+# Settings that must be whole numbers; the others may have a decimal part.
+PORTAL_INTEGER_SETTINGS = {"attempts"}
+
 RECONNECT_DELAY_MIN_S = 30
 RECONNECT_DELAY_MAX_S = 300
 QUEUE_SIZE = 1000
+
+# How often the main thread checks that the worker threads are still alive.
+WATCHDOG_INTERVAL_S = 30
 
 
 _log_lock = threading.Lock()
@@ -164,6 +182,15 @@ def is_plain_integer(value):
     if isinstance(value, bool):
         return False
     return isinstance(value, int)
+
+
+@dataclasses.dataclass(frozen=True)
+class Sample:
+    """One sample for the portal: a temperature, a battery level or both."""
+    queued_at: float
+    sensor_name: str
+    temperature_c: float | None
+    battery_percent: int | None
 
 
 # --------------------------------------------------------------------------
@@ -232,14 +259,30 @@ def validate_portal(config):
         raise ConfigError(
             "'portal.url' uses https://, but Python has no 'ssl' module "
             "(OpenWrt: apk add python3-openssl)")
-    for key, default_value in PORTAL_DEFAULTS.items():
-        portal.setdefault(key, default_value)
 
     api_key = portal.get("api_key")
     if not isinstance(api_key, str) or not API_KEY_PATTERN.match(api_key):
         raise ConfigError(
             "'portal.api_key' is required: the portal's API_KEY "
             "(at least 8 letters and digits)")
+
+    for key, default_value in PORTAL_DEFAULTS.items():
+        portal.setdefault(key, default_value)
+        validate_portal_number(key, portal[key])
+
+
+def validate_portal_number(key, value):
+    """A portal setting must be a number (a whole number where required)
+    of at least its minimum."""
+    minimum = PORTAL_MINIMUMS[key]
+    if key in PORTAL_INTEGER_SETTINGS:
+        is_valid_type = is_plain_integer(value)
+        expected = "a whole number"
+    else:
+        is_valid_type = is_number(value)
+        expected = "a number"
+    if not is_valid_type or value < minimum:
+        raise ConfigError(f"'portal.{key}' must be {expected} of at least {minimum}, got {value!r}")
 
 
 def normalize_gateway(gateway, default_label, default_prefix, used_names):
@@ -321,30 +364,29 @@ class PortalClient:
         self.url = portal_config["url"]
         self.api_key = portal_config["api_key"]
         self.timeout = portal_config["timeout_s"]
-        self.retries = portal_config["retries"]
+        self.attempts = portal_config["attempts"]
         self.retry_delay = portal_config["retry_delay_s"]
 
-    def build_url(self, sensor_name, temperature_c, battery_percent):
-        """Parameters in the order of docs/protocol.md: k, s, then the values.
-        temperature_c or battery_percent may be None, but not both."""
+    def build_url(self, sample):
+        """Parameters in the order of docs/protocol.md: k, s, then the values."""
         parameters = {
             "k": self.api_key,
-            "s": sensor_name,
+            "s": sample.sensor_name,
         }
-        if temperature_c is not None:
-            parameters["t"] = format_temperature(temperature_c)
-        if battery_percent is not None:
-            parameters["b"] = str(battery_percent)
+        if sample.temperature_c is not None:
+            parameters["t"] = format_temperature(sample.temperature_c)
+        if sample.battery_percent is not None:
+            parameters["b"] = str(sample.battery_percent)
         separator = "&" if "?" in self.url else "?"
         return self.url + separator + urllib.parse.urlencode(parameters)
 
-    def send_sample(self, sensor_name, temperature_c, battery_percent):
+    def send_sample(self, sample):
         """Returns (accepted, detail). The HTTP status decides: 2xx (OK or
         OK skipped) = accepted, 5xx = retried, 4xx = rejected at once."""
-        request_url = self.build_url(sensor_name, temperature_c, battery_percent)
+        request_url = self.build_url(sample)
 
-        for attempt in range(1, self.retries + 1):
-            is_last_attempt = attempt == self.retries
+        for attempt in range(1, self.attempts + 1):
+            is_last_attempt = attempt == self.attempts
             try:
                 with urllib.request.urlopen(request_url, timeout=self.timeout) as response:
                     status = response.status
@@ -353,14 +395,14 @@ class PortalClient:
                 status = error.code
                 body = error.read(RESPONSE_READ_LIMIT_BYTES)
             except Exception as error:
-                # Timeout, refused connection, DNS failure: retry.
+                # Timeout, refused connection, DNS failure, missing codec on a
+                # minimal Python: retry, and report it if it does not go away.
                 if is_last_attempt:
                     return False, f"no connection ({error})"
                 time.sleep(self.retry_delay)
                 continue
 
-            body_text = body.decode("utf-8", "replace").strip()
-            first_line = body_text.splitlines()[0][:RESPONSE_LOG_LIMIT_CHARS] if body_text else ""
+            first_line = first_line_of(body)
 
             if HTTP_SUCCESS_MIN <= status < HTTP_SUCCESS_LIMIT:
                 return True, first_line
@@ -373,25 +415,35 @@ class PortalClient:
             # HTTP 400/403 ("ERR k", "ERR s", ...): retrying cannot help.
             return False, f"HTTP {status} {first_line!r}"
 
-        return False, "retries exhausted"
+        # Not reached: the loop runs at least once (attempts >= 1) and its
+        # last attempt always returns.
+        return False, "no attempt made"
+
+
+def first_line_of(body):
+    """First line of a response body, shortened for the log."""
+    body_text = body.decode("utf-8", "replace").strip()
+    if not body_text:
+        return ""
+    return body_text.splitlines()[0][:RESPONSE_LOG_LIMIT_CHARS]
 
 
 class SampleSender(threading.Thread):
     """Single worker that delivers queued samples, so a slow portal
     never blocks reading from the gateways."""
 
-    def __init__(self, portal_client, max_queue_delay, verbose, dry_run):
+    def __init__(self, portal_client, max_queue_delay, name_width, verbose, dry_run):
         super().__init__(name="sender", daemon=True)
         self.portal = portal_client
         self.max_queue_delay = max_queue_delay
+        self.name_width = name_width
         self.verbose = verbose
         self.dry_run = dry_run
         self.samples = queue.Queue(maxsize=QUEUE_SIZE)
         self.failing_sensors = set()
-        self.name_width = 20
 
     def submit(self, sensor_name, temperature_c, battery_percent):
-        sample = (time.monotonic(), sensor_name, temperature_c, battery_percent)
+        sample = Sample(time.monotonic(), sensor_name, temperature_c, battery_percent)
         try:
             self.samples.put_nowait(sample)
         except queue.Full:
@@ -399,15 +451,16 @@ class SampleSender(threading.Thread):
             # would be too old to send anyway.
             pass
 
-    def describe(self, sensor_name, temperature_c, battery_percent):
-        return f"{sensor_name:<{self.name_width}} {describe_values(temperature_c, battery_percent)}"
+    def describe(self, sample):
+        values = describe_values(sample.temperature_c, sample.battery_percent)
+        return f"{sample.sensor_name:<{self.name_width}} {values}"
 
     def run(self):
         dropped_count = 0
         while True:
-            queued_at, sensor_name, temperature_c, battery_percent = self.samples.get()
+            sample = self.samples.get()
 
-            waited = time.monotonic() - queued_at
+            waited = time.monotonic() - sample.queued_at
             if waited > self.max_queue_delay:
                 dropped_count += 1
                 continue
@@ -416,18 +469,18 @@ class SampleSender(threading.Thread):
                 dropped_count = 0
 
             if self.dry_run:
-                log(f"dry-run {self.describe(sensor_name, temperature_c, battery_percent)}")
+                log(f"dry-run {self.describe(sample)}")
                 continue
 
-            accepted, detail = self.portal.send_sample(sensor_name, temperature_c, battery_percent)
+            accepted, detail = self.portal.send_sample(sample)
             if accepted:
-                recovered = sensor_name in self.failing_sensors
+                recovered = sample.sensor_name in self.failing_sensors
                 if self.verbose or recovered:
-                    log(f"sent    {self.describe(sensor_name, temperature_c, battery_percent)}  {detail}")
-                self.failing_sensors.discard(sensor_name)
+                    log(f"sent    {self.describe(sample)}  {detail}")
+                self.failing_sensors.discard(sample.sensor_name)
             else:
-                log(f"FAILED  {self.describe(sensor_name, temperature_c, battery_percent)}  {detail}")
-                self.failing_sensors.add(sensor_name)
+                log(f"FAILED  {self.describe(sample)}  {detail}")
+                self.failing_sensors.add(sample.sensor_name)
 
 
 # --------------------------------------------------------------------------
@@ -521,8 +574,9 @@ class GatewayListener(threading.Thread):
         if sensor_name is None:
             if cid not in self.reported_unknown:
                 self.reported_unknown.add(cid)
-                log(f"{self.label}: unknown sensor cid={shown_cid} "
-                    f"({describe_values(temperature_c, battery_percent)}) - add it to 'sensors' to forward it")
+                values = describe_values(temperature_c, battery_percent)
+                log(f"{self.label}: unknown sensor cid={shown_cid} ({values}) "
+                    "- add it to 'sensors' to forward it")
             return
 
         self.sender.submit(sensor_name, temperature_c, battery_percent)
@@ -573,7 +627,7 @@ def parse_arguments():
         description="TempGrid collector for Tuya gateways (local LAN API).")
     parser.add_argument("-c", "--config",
                         help="config file (default: /etc/tempgrid/tuya-local.json, "
-                             "then config.json next to this script)")
+                             "then config.local.json next to this script)")
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="log every reading and every sent sample")
     parser.add_argument("--dry-run", action="store_true",
@@ -584,8 +638,27 @@ def parse_arguments():
     return parser.parse_args()
 
 
+def check_python_version():
+    if sys.version_info < MINIMUM_PYTHON_VERSION:
+        required = ".".join(str(part) for part in MINIMUM_PYTHON_VERSION)
+        current = f"{sys.version_info.major}.{sys.version_info.minor}"
+        sys.exit(f"Python {required} or newer is required, this is Python {current}.")
+
+
+def watch_threads(threads):
+    """Returns only when one of the threads has stopped. They never stop by
+    themselves, so that means an unexpected error (its traceback is already
+    in the log)."""
+    while True:
+        time.sleep(WATCHDOG_INTERVAL_S)
+        for thread in threads:
+            if not thread.is_alive():
+                return thread
+
+
 def main():
     arguments = parse_arguments()
+    check_python_version()
 
     if tinytuya is None:
         sys.exit("Python module 'tinytuya' is not installed (see README.md).")
@@ -599,36 +672,39 @@ def main():
     if arguments.check:
         sys.exit(check_gateways(config))
 
+    all_names = []
+    for gateway in config["gateways"]:
+        all_names.extend(gateway["sensors"].values())
+
     portal_config = config["portal"]
     sender = SampleSender(
         PortalClient(portal_config),
         portal_config["max_queue_delay_s"],
+        max(len(name) for name in all_names),
         arguments.verbose,
         arguments.dry_run,
     )
-
-    all_names = []
-    for gateway in config["gateways"]:
-        all_names.extend(gateway["sensors"].values())
-    sender.name_width = max(len(name) for name in all_names)
 
     gateway_count = len(config["gateways"])
     mode = ", dry-run" if arguments.dry_run else ""
     log(f"start ({VERSION}{mode}): config {config_path}, {gateway_count} gateway(s), "
         f"{len(all_names)} sensor(s), portal {portal_config['url']}")
 
-    sender.start()
-    listeners = []
+    threads = [sender]
     for gateway in config["gateways"]:
-        listeners.append(GatewayListener(gateway, sender, arguments.verbose))
-    for listener in listeners:
-        listener.start()
+        threads.append(GatewayListener(gateway, sender, arguments.verbose))
+    for thread in threads:
+        thread.start()
 
     try:
-        while True:
-            time.sleep(3600)
+        stopped_thread = watch_threads(threads)
     except KeyboardInterrupt:
         log("stopped")
+        return
+
+    # Exit with an error, so that procd / systemd starts the collector again.
+    log(f"thread '{stopped_thread.name}' stopped unexpectedly - exiting")
+    sys.exit(1)
 
 
 if __name__ == "__main__":

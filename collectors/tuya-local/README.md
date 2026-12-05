@@ -3,9 +3,9 @@
 Reads temperatures and sensor battery levels from Tuya gateways **directly
 over the local network** (Tuya local protocol through
 [tinytuya](https://github.com/jasonacox/tinytuya), no cloud) and forwards
-every reading to the TempGrid portal. Preferred host:
-an OpenWrt router, so no extra hardware is needed; any Linux machine in the
-same LAN (mini PC, Raspberry Pi) works too.
+every reading to the TempGrid portal. Preferred host: an OpenWrt router, so
+no extra hardware is needed; any Linux machine in the same LAN (mini PC,
+Raspberry Pi) works too.
 
 A typical gateway is a Wi-Fi weather station with several wireless 433 MHz
 temperature/humidity sensors. Each sensor is a sub-device identified by a
@@ -15,7 +15,7 @@ this collector is such a client.
 
 ```
  433 MHz sensors ))) Tuya station  --TCP 6668-->  tuya_local_collector.py  --HTTP-->  TempGrid portal
-                     (gateway)      (push msgs)   (OpenWrt / RPi / Linux)   s,t,k     (your-domain)
+                     (gateway)      (push msgs)   (OpenWrt / RPi / Linux)   k,s,t,b   (your-domain)
 ```
 
 Tuya Wi-Fi devices without a gateway, such as battery-powered Wi-Fi
@@ -38,11 +38,15 @@ Tuya cloud and sleep again, so there is no local connection to keep. Use the
 - Reconnects with growing back-off (30 s ... 300 s).
 - Small footprint: runs on an OpenWrt router (Python + tinytuya take about 10 MB of flash).
 - Diagnostic modes: `--check`, `--dry-run`, `-v`.
+- Watchdog: if an internal thread stops on an unexpected error, the process
+  exits, so that procd / systemd starts it again.
 
 ## Requirements
 
-- Python 3.8+ with `tinytuya` and an AES-GCM library (`cryptography` or
-  `pycryptodomex`); protocol 3.5 does not work with `pyaes`.
+- Python 3.13 or newer (OpenWrt 25.x; Debian 13, Raspberry Pi OS based on
+  Debian 13, Ubuntu 25.04 or newer) with `tinytuya` and an AES-GCM library
+  (`cryptography` or `pycryptodomex`); protocol 3.5 does not work with
+  `pyaes`.
 - Every gateway reachable over TCP port 6668 from the machine running the
   collector (same LAN, or routed with that port allowed).
 - The **device id** and **local key** of every gateway (see *Getting the
@@ -71,7 +75,7 @@ not been tested yet.
 ## Configuration
 
 The collector looks for its config in this order: `--config FILE`,
-`/etc/tempgrid/tuya-local.json`, `config.json` next to the script.
+`/etc/tempgrid/tuya-local.json`, `config.local.json` next to the script.
 
 ```json
 {
@@ -79,7 +83,7 @@ The collector looks for its config in this order: `--config FILE`,
     "url": "https://your-domain/",
     "api_key": "API_KEY",
     "timeout_s": 15,
-    "retries": 3,
+    "attempts": 3,
     "retry_delay_s": 5,
     "max_queue_delay_s": 60
   },
@@ -107,7 +111,7 @@ The collector looks for its config in this order: `--config FILE`,
 | `portal.url` | required | portal address; samples are sent as `GET url?k=API_KEY&s=NAME&t=TEMP` or `...&b=BATTERY` |
 | `portal.api_key` | required | the portal's `API_KEY` (at least 8 letters and digits); until the placeholder is replaced the collector does not start |
 | `portal.timeout_s` | 15 | HTTP timeout per request |
-| `portal.retries` | 3 | attempts on timeout / network error / HTTP 5xx |
+| `portal.attempts` | 3 | attempts per sample, the first one included; another attempt follows only a timeout, network error or HTTP 5xx |
 | `portal.retry_delay_s` | 5 | pause between attempts |
 | `portal.max_queue_delay_s` | 60 | samples waiting longer than this are dropped (portal timestamps on arrival) |
 | `name_prefix` | `""` | prepended to every sensor name; can be overridden per gateway |
@@ -166,7 +170,7 @@ The stations do not report their sensor list over the local API, so use one of:
 
 - `tools/list_sensors.py` on the PC, in the folder with `devices.json`:
   ```sh
-  python tools/list_sensors.py --config config.json --listen 600
+  python tools/list_sensors.py --config config.local.json --listen 600
   ```
   Prints a table (cid, Tuya name, last temperature/humidity/battery) and a
   ready `"sensors": {...}` block. `--listen 600` additionally waits 10 minutes
@@ -248,7 +252,8 @@ sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf
 
 ## Installation - Linux (systemd)
 
-For Debian, Ubuntu, Raspberry Pi OS and similar systems with systemd.
+For Linux with systemd and Python 3.13 or newer: Debian 13, Raspberry Pi OS
+based on Debian 13, Ubuntu 25.04 or newer.
 Nothing Pi-specific is needed; on 32-bit boards `pip` takes prebuilt wheels
 from piwheels.
 
@@ -302,8 +307,11 @@ sudo systemctl daemon-reload
 sudo systemctl enable tuya-local-collector   # start automatically at boot
 ```
 
-If `cryptography` cannot be installed, replace the `pip install -r` line with
-`pip install --no-deps tinytuya` and `pip install pycryptodomex`.
+If `cryptography` cannot be installed, replace the `pip install -r` line with:
+```sh
+sudo /opt/tempgrid/tuya-local/venv/bin/pip install --no-deps tinytuya
+sudo /opt/tempgrid/tuya-local/venv/bin/pip install pycryptodomex
+```
 
 Other init systems: run
 `python3 -u tuya_local_collector.py --config /path/config.json` under any
@@ -333,7 +341,8 @@ tuya_local_collector.py [-c FILE] [-v] [--dry-run] [--check] [--version]
 | `--check` | connect to each gateway once, print its status, exit 0 if all answered |
 
 **Stop the service before running `--check` or `--dry-run`** - Tuya devices
-accept very few local connections (see Troubleshooting).
+accept very few local connections, and a second client breaks the first one's
+connection (see section 5 of [docs/DESIGN.md](docs/DESIGN.md)).
 
 ## Logs
 
@@ -370,6 +379,7 @@ Interval statistics from a verbose log:
 | `FAILED ... HTTP 400 'ERR b'` | the battery level is not a whole number 0-100 - check `battery_dp` |
 | `FAILED ... HTTP 503 'ERR setup'` | the portal is not installed yet, or its database is from another portal version; the portal owner has to install it |
 | `FAILED ... no connection` | portal unreachable; samples older than `max_queue_delay_s` are dropped |
+| `thread '...' stopped unexpectedly - exiting` | an unexpected error, its traceback is just above in the log; procd / systemd starts the collector again |
 
 ## Portal protocol (summary)
 
@@ -378,7 +388,7 @@ One sample per HTTP request: `GET <url>?k=<API_KEY>&s=<name>&t=<temp>`, or
 [docs/protocol.md](../../docs/protocol.md)). The HTTP status decides: 2xx =
 accepted (`OK`, or `OK skipped` when the sensor already has a temperature
 sample from the last `MIN_INTERVAL_MINUTES`); 400 and 403 are not retried;
-timeouts and 5xx are retried up to `retries` times. The portal stores its
+timeouts and 5xx get further attempts, up to `attempts` in total. The portal stores its
 own arrival time, so samples are never sent late.
 
 ## License

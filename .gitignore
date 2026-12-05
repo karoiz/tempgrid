@@ -1,6 +1,5 @@
 # Secrets and local configuration
 portal/config.php
-collectors/tuya-local/config.json
 **/config.local.*
 **/secrets.*
 .env

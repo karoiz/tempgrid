@@ -113,11 +113,16 @@ cp "$SOURCE_DIR/service/openwrt/$SERVICE_NAME" "/etc/init.d/$SERVICE_NAME"
 chmod 755 "/etc/init.d/$SERVICE_NAME"
 
 echo "== checking Python modules"
+if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 13))"; then
+	echo "ERROR: Python 3.13 or newer is required."
+	exit 1
+fi
 # Everything the collector needs at run time: tinytuya with AES-GCM, and for
 # sending - urllib, ssl (https://) and the idna codec (host name lookup).
-if ! python3 -c "import tinytuya, urllib.request, ssl, encodings.idna" >/dev/null 2>&1; then
+REQUIRED_MODULES="tinytuya, urllib.request, ssl, encodings.idna"
+if ! python3 -c "import $REQUIRED_MODULES" >/dev/null 2>&1; then
 	echo "ERROR: a Python module is missing:"
-	python3 -c "import tinytuya, urllib.request, ssl, encodings.idna" 2>&1 | grep -v "^WARN"
+	python3 -c "import $REQUIRED_MODULES" 2>&1 | grep -v "^WARN"
 	exit 1
 fi
 python3 -c "import tinytuya; print('tinytuya', tinytuya.__version__, '- crypto:', tinytuya.CRYPTOLIB)" 2>&1 | grep -v "^WARN"

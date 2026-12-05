@@ -56,15 +56,16 @@ Both values go into one request only when one message carries both
 |---|---|
 | HTTP 2xx (`OK`, `OK skipped`) | done |
 | HTTP 400 / 403 (`ERR missing`, `ERR k`, `ERR s`, `ERR t`, `ERR b`) | log `FAILED`, no retry |
-| HTTP 5xx (`ERR config`, `ERR db`, `ERR setup`), timeout, connection error | retry up to `retries` x every `retry_delay_s` |
+| HTTP 5xx (`ERR config`, `ERR db`, `ERR setup`), timeout, connection error | further attempts, up to `attempts` in total, `retry_delay_s` apart |
 
 The HTTP status alone decides, as the protocol requires; the body is only
 logged. Temperature and battery level are forwarded; the portal protocol has
 no humidity field. Other data points are visible with `-v`.
 
-**Process** - long-running, logs to stdout, exit only on fatal config errors
-(exit code 1, message on stderr). `--check` returns 0/1. Designed to run under
-procd (OpenWrt) or systemd.
+**Process** - long-running, logs to stdout, exits only on fatal config errors
+or when a worker thread has died (exit code 1, message on stderr or in the
+log). `--check` returns 0/1. Needs Python 3.13 or newer. Designed to run
+under procd (OpenWrt) or systemd, which start it again after an exit.
 
 ## 3. Data points (weather station gateway)
 
@@ -103,9 +104,11 @@ map is stable.
    followed by a station hang (section 5); slower retries are gentler.
 7. **Err 900 ("Invalid JSON") is not fatal** - a single malformed message used
    to tear down a healthy connection.
-8. **Config validated at start**: required keys, the portal key format and
-   the portal name rules (lowercase letters, digits, single hyphens), unique
-   names. Fail fast instead of sending samples the portal will reject.
+8. **Config validated at start**: required keys, the portal key format, the
+   portal name rules (lowercase letters, digits, single hyphens), unique
+   names and the numeric portal settings (e.g. `attempts` at least 1). Fail
+   fast instead of sending samples the portal will reject, or failing only
+   at the first sample.
 9. **No local sensor discovery in the collector.** The stations answer the
    local sub-device list query (`subdev_query`) with `lan pro not register`.
    Sensor lists are prepared on a PC (`tools/list_sensors.py`, from
@@ -130,6 +133,12 @@ map is stable.
     right when DP 4 arrives. The station pushes it in a separate message and
     rarely, so the extra requests cost nothing, and the collector stays a
     stateless pipe: no waiting for the next temperature, no remembered values.
+15. **Watchdog in the main thread.** The work runs in daemon threads (one
+    sender, one listener per gateway) that never end by themselves. If one
+    dies on an unexpected error, the process would go on reading without
+    sending - and the service manager would not notice. So the main thread
+    checks them every 30 s and exits with code 1 when one has stopped;
+    procd / systemd then start a fresh process.
 
 ## 5. Observed device behaviour
 
@@ -230,7 +239,9 @@ No hardware needed for logic tests: replace `tinytuya` with a stub module
 `OK skipped`, `ERR k` with 403, `ERR db` with 500). Verified this way:
 config validation, forwarding of every reading, unknown cid handling, retry
 on 5xx, no retry on 4xx, dropping of late samples, multi-station operation.
-Also: `k`/`s`/`t`/`b` request format (temperature only, battery only, both),
+Also: validation of the numeric portal settings, the watchdog exit after a
+simulated sender crash, the Python version check,
+`k`/`s`/`t`/`b` request format (temperature only, battery only, both),
 battery clamping to 0-100, `battery_dp` (including `null`), portal name and
 key rules, 2xx/400/403/500/503 handling, `temperature_dp` / `scale`, and
 `--check` / `--dry-run` on a stubbed gateway that sends messages like the

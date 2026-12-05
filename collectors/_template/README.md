@@ -1,6 +1,6 @@
 # Collector: <name>
 
-<One sentence: where this collector gets temperatures from.>
+<One sentence: where this collector gets temperatures (and battery levels, if the source has them) from.>
 
 ## Data source
 
@@ -25,7 +25,7 @@ Configuration file: `<config.local.…>` (git-ignored; copy from `<config.exampl
 | portal URL | e.g. `https://your-domain/` |
 | key `k` | must match `API_KEY` on the portal |
 | sensor mapping | source identifier → sensor name `s` (see naming rules in [protocol](../../docs/protocol.md)) |
-| interval | 10 min (slightly above the portal's minimum interval, 9 min by default) |
+| interval | for polled sources: 10 min (slightly above the portal's minimum interval, 9 min by default); push sources forward every reading |
 
 ## Running
 
@@ -47,4 +47,4 @@ Send one sample to a test sensor name (e.g. `test-<collector>`) and check that t
 | `ERR s` | sensor name breaks the naming rules |
 | `ERR t` | temperature not a number or outside −100 to 200 °C – check the conversion |
 | `ERR b` | battery level `b` is not a whole number 0–100 – fix the conversion to percent |
-| `OK skipped` | less than the portal's minimum interval (9 min by default) since the previous sample of this sensor – normal |
+| `OK skipped` | the temperature was not stored: less than the portal's minimum interval (9 min by default) since the previous sample of this sensor – normal; a battery level sent with it is stored anyway |

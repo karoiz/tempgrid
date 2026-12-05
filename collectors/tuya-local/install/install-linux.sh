@@ -53,6 +53,11 @@ if ! python3 -c "import venv, ensurepip" >/dev/null 2>&1; then
 	fi
 fi
 
+if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 13))"; then
+	echo "Python 3.13 or newer is required (Debian 13, Raspberry Pi OS based on Debian 13, Ubuntu 25.04 or newer)."
+	exit 1
+fi
+
 # --- user and folders ------------------------------------------------------
 if ! id "$SERVICE_USER" >/dev/null 2>&1; then
 	echo "== creating system user $SERVICE_USER"
@@ -99,7 +104,15 @@ cp "$SOURCE_DIR/service/systemd/$SERVICE_NAME.service" "/etc/systemd/system/$SER
 systemctl daemon-reload
 
 echo "== checking Python modules"
-"$VENV_DIR/bin/python" -c "import tinytuya; print('tinytuya', tinytuya.__version__, '- crypto:', tinytuya.CRYPTOLIB)" 2>&1 | grep -v "^WARN" || true
+# Everything the collector needs at run time: tinytuya with AES-GCM, and for
+# sending - urllib, ssl (https://) and the idna codec (host name lookup).
+REQUIRED_MODULES="tinytuya, urllib.request, ssl, encodings.idna"
+if ! "$VENV_DIR/bin/python" -c "import $REQUIRED_MODULES" >/dev/null 2>&1; then
+	echo "ERROR: a Python module is missing:"
+	"$VENV_DIR/bin/python" -c "import $REQUIRED_MODULES" 2>&1 | grep -v "^WARN"
+	exit 1
+fi
+"$VENV_DIR/bin/python" -c "import tinytuya; print('tinytuya', tinytuya.__version__, '- crypto:', tinytuya.CRYPTOLIB)" 2>&1 | grep -v "^WARN"
 
 if [ "$WAS_RUNNING" = "1" ]; then
 	systemctl restart "$SERVICE_NAME"
