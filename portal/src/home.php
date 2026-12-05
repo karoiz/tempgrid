@@ -12,7 +12,7 @@ if (!defined('PORTAL_DIRECTORY')) {
  */
 function load_sensor_cards(int $now, ?string $selectedSensorName): array {
     $latestSamples = load_latest_samples($selectedSensorName);
-    $batteryLevels = load_battery_levels();
+    $batteryLevels = load_battery_levels_for_cards($selectedSensorName);
     $hideSilentSensors = $selectedSensorName === null;
 
     $hideIfLastSampleBefore = $now - HIDE_AFTER_DAYS * SECONDS_PER_DAY;
@@ -42,6 +42,18 @@ function load_sensor_cards(int $now, ?string $selectedSensorName): array {
     }
 
     return $cards;
+}
+
+/* Battery levels needed on the page: of all sensors, or only of the selected one. */
+function load_battery_levels_for_cards(?string $selectedSensorName): array {
+    if ($selectedSensorName === null) {
+        return load_battery_levels();
+    }
+    $batteryLevel = load_battery_level($selectedSensorName);
+    if ($batteryLevel === null) {
+        return [];
+    }
+    return [$selectedSensorName => $batteryLevel];
 }
 
 /* Battery part of a sensor card: level and state, or null when the sensor never reported one. */
@@ -81,17 +93,23 @@ function handle_home_page(): void {
     $isSingleSensorView = $selectedSensorName !== null;
     $pageTitle = PAGE_TITLE;
     $sensorCards = [];
-    // A message shown instead of the cards: database error, invalid or unknown sensor.
+    // A message shown instead of the cards: database error or unknown sensor.
     $pageMessage = null;
 
-    if ($isSingleSensorView && !is_valid_sensor_name($selectedSensorName)) {
-        http_response_code(400);
-        $pageMessage = ui_format('invalidSensorName', $selectedSensorName);
-    } else {
+    // A name in an invalid format cannot belong to any sensor: it is reported like an unknown one.
+    $isInvalidSensorName = $isSingleSensorView && !is_valid_sensor_name($selectedSensorName);
+    if (!$isInvalidSensorName) {
         try {
-            $sensorCards = load_sensor_cards(time(), $selectedSensorName);
+            if (is_database_schema_current()) {
+                $sensorCards = load_sensor_cards(time(), $selectedSensorName);
+            } else {
+                http_response_code(503);
+                $pageMessage = ui_text('databaseOutdated');
+            }
         } catch (Throwable $error) {
-            $pageMessage = ui_text('databaseError') . database_file_path();
+            log_error('loading the home page', $error);
+            http_response_code(500);
+            $pageMessage = ui_text('databaseError');
         }
     }
 

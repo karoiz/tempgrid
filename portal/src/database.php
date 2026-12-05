@@ -48,6 +48,7 @@ function database(): PDO {
  */
 function create_database_schema(PDO $connection): void {
     $connection->exec('PRAGMA journal_mode=WAL');
+    $connection->exec('PRAGMA user_version=' . DATABASE_SCHEMA_VERSION);
     $connection->exec('CREATE TABLE IF NOT EXISTS readings (
                            sensor TEXT    NOT NULL,
                            ts     INTEGER NOT NULL,
@@ -58,6 +59,28 @@ function create_database_schema(PDO $connection): void {
                            sensor TEXT    NOT NULL PRIMARY KEY,
                            ts     INTEGER NOT NULL,
                            level  INTEGER NOT NULL)');
+}
+
+/* True when the sensor has sent at least one temperature sample (a battery level alone does not count). */
+function sensor_has_samples(string $sensorName): bool {
+    return count(load_latest_samples($sensorName)) > 0;
+}
+
+/* True when the database file was created for this version of the schema (DATABASE_SCHEMA_VERSION). */
+function is_database_schema_current(): bool {
+    $schemaVersion = (int)database()->query('PRAGMA user_version')->fetchColumn();
+    return $schemaVersion === DATABASE_SCHEMA_VERSION;
+}
+
+/*
+ * True when samples can be stored and read: the database exists and has the current schema.
+ * Throws on a database error.
+ */
+function is_portal_ready(): bool {
+    if (!is_portal_installed()) {
+        return false;
+    }
+    return is_database_schema_current();
 }
 
 /* Unix timestamp of the sensor's most recent stored sample, or 0 if it has none. */

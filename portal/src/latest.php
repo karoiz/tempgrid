@@ -21,24 +21,24 @@ function handle_latest_request(): void {
 
     $sensorName = $_GET['latest'];
     if (!is_valid_sensor_name($sensorName)) {
-        respond_latest_error($format, 400, 'name');
-    }
-
-    if (!is_portal_installed()) {
-        respond_latest_error($format, 503, 'setup');
+        respond_latest_error($format, 404, ERROR_UNKNOWN_SENSOR);
     }
 
     $rawRequested = !empty($_GET['raw']);
     $applyMedianFilter = MEDIAN_FILTER && !$rawRequested;
 
     try {
+        if (!is_portal_ready()) {
+            respond_latest_error($format, 503, 'setup');
+        }
         $reading = load_latest_reading($sensorName, $applyMedianFilter, time());
     } catch (Throwable $error) {
+        log_error('reading the latest reading', $error);
         respond_latest_error($format, 500, 'db');
     }
 
     if ($reading === null) {
-        respond_latest_error($format, 404, 'sensor');
+        respond_latest_error($format, 404, ERROR_UNKNOWN_SENSOR);
     }
 
     if ($format === LATEST_FORMAT_TEXT) {

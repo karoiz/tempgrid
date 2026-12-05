@@ -59,6 +59,14 @@ function allow_cross_origin_reading(): void {
     header('Access-Control-Allow-Origin: *');
 }
 
+/*
+ * Writes the details of an error to the web server's error log. Public pages and responses
+ * only say that an error happened, so they do not reveal paths or other server details.
+ */
+function log_error(string $context, Throwable $error): void {
+    error_log('TempGrid ' . $context . ': ' . $error->getMessage());
+}
+
 /* Sends one line of plain text (a protocol response) with the given HTTP status and ends the request. */
 function respond_plain_text(int $statusCode, string $line): void {
     http_response_code($statusCode);

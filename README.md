@@ -1,6 +1,8 @@
 # TempGrid
 
-Lightweight, generic temperature monitoring. Independent **collectors** gather temperature readings from any source and send them to a simple PHP **portal** that stores them and publishes charts on a public page.
+Lightweight, generic temperature monitoring. Independent **collectors** gather temperature readings (and battery levels, where the source reports them) from any source and send them to a simple PHP **portal** that stores them and publishes charts on a public page.
+
+> **Status: before 1.0.0, in testing.** The protocol, the database layout and the configuration may still change without backward compatibility. Compatibility will be kept from version 1.0.0 on.
 
 ## Architecture
 
@@ -10,9 +12,9 @@ Lightweight, generic temperature monitoring. Independent **collectors** gather t
  …future sources ────► collectors/…          ──┘
 ```
 
-- **Portal** (`portal/`) – PHP + SQLite. Accepts samples, keeps history, renders charts, exposes a JSON read endpoint.
-- **Collectors** (`collectors/`) – independent, interchangeable modules. Each one gets temperatures from one kind of source and sends them to the portal. Use one or several at the same time.
-- **Protocol** (`docs/protocol.md`) – the only contract between collectors and the portal: one HTTP request per sample (`?s=<sensor-name>&t=<temperature °C>&k=<api-key>`).
+- **Portal** (`portal/`) – PHP + SQLite. Accepts samples, keeps the temperature history and the latest battery level of each sensor, renders charts (all sensors, or one with `?sensor=<sensor-name>`) and serves data to other websites (`?history=<sensor-name>`, `?latest=<sensor-name>`).
+- **Collectors** (`collectors/`) – independent, interchangeable modules. Each one gets readings from one kind of source and sends them to the portal. Use one or several at the same time.
+- **Protocol** (`docs/protocol.md`) – the only contract between collectors and the portal: one HTTP request per sample (`?k=<api-key>&s=<sensor-name>&t=<temperature °C>&b=<battery %>`, with `t`, `b` or both). It also describes reading data from the portal.
 
 Collectors do not depend on each other or on portal internals – only on the protocol. Adding a new data source means adding a new collector; the portal does not change.
 
@@ -33,7 +35,8 @@ New collectors start from [`collectors/_template`](collectors/_template/README.m
 
 ## Documentation
 
-- [Sample protocol](docs/protocol.md)
+- [Protocol: sending samples and reading data](docs/protocol.md)
+- [Portal](portal/README.md)
 
 ## License
 

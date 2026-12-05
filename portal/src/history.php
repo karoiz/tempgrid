@@ -11,11 +11,7 @@ function handle_history_request(): void {
 
     $sensorName = $_GET['history'];
     if (!is_valid_sensor_name($sensorName)) {
-        respond_json_error(400, 'name');
-    }
-
-    if (!is_portal_installed()) {
-        respond_json_error(503, 'setup');
+        respond_json_error(404, ERROR_UNKNOWN_SENSOR);
     }
 
     $requestedDays = (int)($_GET['days'] ?? DEFAULT_HISTORY_DAYS);
@@ -26,9 +22,19 @@ function handle_history_request(): void {
 
     $fromTimestamp = time() - $days * SECONDS_PER_DAY;
     try {
+        if (!is_portal_ready()) {
+            respond_json_error(503, 'setup');
+        }
         $points = load_sensor_points($sensorName, $fromTimestamp, $applyMedianFilter);
+        // No points can mean a quiet period of a known sensor, or a sensor that does not exist.
+        $isUnknownSensor = count($points) === 0 && !sensor_has_samples($sensorName);
     } catch (Throwable $error) {
+        log_error('reading the history', $error);
         respond_json_error(500, 'db');
+    }
+
+    if ($isUnknownSensor) {
+        respond_json_error(404, ERROR_UNKNOWN_SENSOR);
     }
 
     // Field names are part of the protocol (docs/protocol.md).

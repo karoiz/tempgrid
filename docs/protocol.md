@@ -1,5 +1,7 @@
 # TempGrid – sample protocol
 
+> Before version 1.0.0 this protocol may change without backward compatibility.
+
 ## Overview
 
 A new sample is sent with a single HTTP request to the server's home page, with parameters `k` (key), `s` (sensor name) and the values: `t` (temperature), `b` (battery level) or both. The server stores the sample with its own receive time and replies with the short text `OK`.
@@ -72,7 +74,7 @@ The body (`OK`, `ERR …`) only says what exactly happened; use it for logs and 
 | 403 | `ERR k` | wrong key `k` | fix configuration, do not retry |
 | 500 | `ERR config` | the portal's `API_KEY` is missing or invalid (required: at least 8 letters and digits) | retry later; the portal owner has to fix the configuration |
 | 500 | `ERR db` | database error on the server | retry later |
-| 503 | `ERR setup` | the portal is not installed yet (its database does not exist) | retry later; the portal owner has to finish the installation |
+| 503 | `ERR setup` | the portal is not installed yet, or its database was created by another version of the portal | retry later; the portal owner has to install the portal |
 | none / timeout | — | server or network unavailable | retry (see recommendations) |
 
 Server check order: configuration, required parameters present, key `k`, name `s`, temperature `t`, battery level `b`, installation, minimum interval. A request without any of `k`, `s`, `t`, `b` is not a sample request: the server returns the HTML chart page.
@@ -180,7 +182,7 @@ Example response (`points` = pairs \[time in ms since 1970-01-01 UTC, temperatur
  "points":[[1793990243000,21.5],[1793990843000,21.4]]}
 ```
 
-An unknown sensor is not an error here: it returns an empty `points` list.
+A known sensor with no samples in the period returns an empty `points` list; a sensor that does not exist answers `404 unknown-sensor`.
 
 ### Latest reading of a sensor
 
@@ -218,11 +220,10 @@ Errors are returned as `{"error":"<code>"}` (or `ERR <code>` with `format=text`)
 
 | HTTP | Code | Meaning |
 | --- | --- | --- |
-| 400 | `name` | invalid sensor name |
 | 400 | `format` | unknown `format` (always answered as JSON) |
-| 404 | `sensor` | `?latest=` only: the sensor has no temperature samples (a battery level alone does not count) |
-| 500 | `db` | database error on the server |
-| 503 | `setup` | the portal is not installed yet |
+| 404 | `unknown-sensor` | no such sensor: its name is not valid, or it has never sent a temperature sample (a battery level alone does not count) |
+| 500 | `db` | database error on the server (details only in the server's error log) |
+| 503 | `setup` | the portal is not installed yet, or its database was created by another version |
 
 ### Example: temperature on another website
 

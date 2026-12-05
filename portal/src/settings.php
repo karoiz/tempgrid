@@ -57,12 +57,20 @@ const SENSOR_NAME_MAX_LENGTH = 40;
 const API_KEY_PATTERN = '/^[A-Za-z0-9]+$/';
 const API_KEY_MIN_LENGTH = 8;
 const DEFAULT_HISTORY_DAYS = 7;
+// Error code of the reading endpoints for a sensor that does not exist: its name is not valid,
+// or it has never sent a temperature sample.
+const ERROR_UNKNOWN_SENSOR = 'unknown-sensor';
 // Formats of ?latest=<sensor-name>&format=...
 const LATEST_FORMAT_JSON = 'json';
 const LATEST_FORMAT_TEXT = 'text';
 // Expired samples are purged on roughly 1 in this many stored samples.
 const CLEANUP_ONE_IN = 300;
 const DATABASE_BUSY_TIMEOUT_MILLISECONDS = 5000;
+// Version of the database layout, stored in the database file (PRAGMA user_version) by the installer;
+// a database of another version is reported instead of being used.
+// Before 1.0.0 it stays 0 and the layout may change freely: delete the database and install anew.
+// It becomes 1 with release 1.0.0 and is raised on every later change of create_database_schema().
+const DATABASE_SCHEMA_VERSION = 0;
 
 // Installer.
 const MINIMUM_PHP_VERSION = '7.4.0';

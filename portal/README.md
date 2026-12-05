@@ -64,7 +64,7 @@ Full protocol, responses and the JSON endpoint: [docs/protocol.md](../docs/proto
 | Address | Shows |
 | --- | --- |
 | `/` | one chart card per sensor that reported within `HIDE_AFTER_DAYS` |
-| `/?sensor=<sensor-name>` | only that sensor, however long ago it reported, e.g. to link to it or embed it; an invalid name answers 400, a sensor without data 404 |
+| `/?sensor=<sensor-name>` | only that sensor, however long ago it reported, e.g. to link to it or embed it; an unknown sensor, or a name in an invalid format, answers 404 |
 | `/?history=<sensor-name>` | the sensor's history as JSON |
 | `/?latest=<sensor-name>` | the sensor's latest reading as JSON, or just the number with `&format=text`; other websites may read it (see "Reading data" in the protocol) |
 
@@ -80,6 +80,10 @@ SQLite file (`DB_PATH`):
 | `battery_levels` | `sensor` (primary key), `ts`, `level` | only the latest battery level, one row per sensor |
 
 `ts` is Unix time in seconds. Samples cannot be edited or deleted through the protocol – do it manually in the database, e.g. with the `sqlite3` command-line tool.
+
+The installer stores the version of the database layout in the file (`PRAGMA user_version`). When the portal finds a database of another version, the page says so and samples are answered with `503 ERR setup`. Before version 1.0.0 the version stays 0 while the layout may still change: after an update that changes it, delete the database file and open the portal to install it anew.
+
+Database errors are shown on the public page and in responses only as a short message (`ERR db`); the details go to the web server's error log.
 
 ## Security
 

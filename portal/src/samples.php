@@ -111,12 +111,12 @@ function handle_store_sample(): void {
         }
     }
 
-    if (!is_portal_installed()) {
-        respond_plain_text(503, 'ERR setup');
-    }
-
     $temperatureSkipped = false;
     try {
+        if (!is_portal_ready()) {
+            respond_plain_text(503, 'ERR setup');
+        }
+
         $now = time();
         // Temperature and battery level are stored together or not at all.
         database()->beginTransaction();
@@ -141,6 +141,7 @@ function handle_store_sample(): void {
         }
     } catch (Throwable $error) {
         roll_back_open_transaction();
+        log_error('storing a sample', $error);
         respond_plain_text(500, 'ERR db');
     }
 
