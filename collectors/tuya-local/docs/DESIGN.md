@@ -37,23 +37,30 @@ per configured gateway (weather station):
 - Values arrive split into separate messages per data point (`1`, then `2`,
   then `4`).
 - The temperature data point (`temperature_dp`, default `"1"`) and `scale`
-  (degC = raw value / 10^scale, default 1) are set per gateway in the config.
+  (degC = raw value / 10^scale, default 1) are set per gateway in the config,
+  and so is the battery data point (`battery_dp`, default `"4"`, `null` =
+  off).
 
-**Output** - one HTTP GET per temperature reading (docs/protocol.md):
+**Output** - one HTTP GET per message with a temperature or a battery level
+(docs/protocol.md):
 
 ```
-GET <portal.url>?s=<prefix+name>&t=<temp, at most 2 decimals>&k=<api_key>
+GET <portal.url>?k=<api_key>&s=<prefix+name>&t=<temp, at most 2 decimals>
+GET <portal.url>?k=<api_key>&s=<prefix+name>&b=<battery, whole percent 0-100>
 ```
+
+Both values go into one request only when one message carries both
+(`...&t=...&b=...`); the weather stations never do that.
 
 | Portal answer | Collector action |
 |---|---|
 | HTTP 2xx (`OK`, `OK skipped`) | done |
-| HTTP 400 / 403 (`ERR missing`, `ERR k`, `ERR s`, `ERR t`) | log `FAILED`, no retry |
+| HTTP 400 / 403 (`ERR missing`, `ERR k`, `ERR s`, `ERR t`, `ERR b`) | log `FAILED`, no retry |
 | HTTP 5xx (`ERR config`, `ERR db`, `ERR setup`), timeout, connection error | retry up to `retries` x every `retry_delay_s` |
 
 The HTTP status alone decides, as the protocol requires; the body is only
-logged. Only temperature is forwarded - the portal protocol has no
-humidity/battery fields. Other data points are visible with `-v`.
+logged. Temperature and battery level are forwarded; the portal protocol has
+no humidity field. Other data points are visible with `-v`.
 
 **Process** - long-running, logs to stdout, exit only on fatal config errors
 (exit code 1, message on stderr). `--check` returns 0/1. Designed to run under
@@ -65,7 +72,7 @@ procd (OpenWrt) or systemd.
 |---|---|---|
 | 1 | temperature | int, 0.1 degC (`-74` = -7.4 degC) |
 | 2 | relative humidity | int, % |
-| 4 | battery | int. On one station it matched the raw battery byte of the radio frame (65, 90, 91); on another all sensors reported 100 - probably percent. Not used. |
+| 4 | battery | int, % (0-100). Sent rarely, in a message of its own, mostly when the level changes (seen right after a battery swap: 65, then 100). Forwarded as `b`, clamped to 0-100. |
 | 23, 24 | station only, always 0 | unknown (units / calibration?) |
 
 `cid` of a temperature sensor lies in the range `A00000`-`AFFFFF` (the range
@@ -119,6 +126,10 @@ map is stable.
     single local connection after a reboot, and a service with an unfinished
     config would be restarted every 30 s. Running an installer again only
     restarts a collector that was already running.
+14. **The battery level goes in a request of its own** (`b` without `t`),
+    right when DP 4 arrives. The station pushes it in a separate message and
+    rarely, so the extra requests cost nothing, and the collector stays a
+    stateless pipe: no waiting for the next temperature, no remembered values.
 
 ## 5. Observed device behaviour
 
@@ -219,13 +230,15 @@ No hardware needed for logic tests: replace `tinytuya` with a stub module
 `OK skipped`, `ERR k` with 403, `ERR db` with 500). Verified this way:
 config validation, forwarding of every reading, unknown cid handling, retry
 on 5xx, no retry on 4xx, dropping of late samples, multi-station operation.
-For 0.1.0 also: `s`/`t`/`k` request format, portal name and key rules,
-2xx/400/403/500/503 handling, `temperature_dp` / `scale`, and `--check` /
-`--dry-run` on a stubbed gateway.
+Also: `k`/`s`/`t`/`b` request format (temperature only, battery only, both),
+battery clamping to 0-100, `battery_dp` (including `null`), portal name and
+key rules, 2xx/400/403/500/503 handling, `temperature_dp` / `scale`, and
+`--check` / `--dry-run` on a stubbed gateway that sends messages like the
+real station.
 
 ## 8. Possible extensions
 
-- Humidity/battery forwarding once the portal protocol has fields for them.
+- Humidity forwarding once the portal protocol has a field for it.
 - HTTPS certificate pinning or a client certificate for internet-facing portals.
 - Optional local buffering with explicit timestamps, if the portal ever
   accepts a timestamp parameter.

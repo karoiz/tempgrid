@@ -1,8 +1,9 @@
 # tuya-local - TempGrid collector for Tuya gateways on the local network
 
-Reads temperatures from Tuya gateways **directly over the local network**
-(Tuya local protocol through [tinytuya](https://github.com/jasonacox/tinytuya),
-no cloud) and forwards every reading to the TempGrid portal. Preferred host:
+Reads temperatures and sensor battery levels from Tuya gateways **directly
+over the local network** (Tuya local protocol through
+[tinytuya](https://github.com/jasonacox/tinytuya), no cloud) and forwards
+every reading to the TempGrid portal. Preferred host:
 an OpenWrt router, so no extra hardware is needed; any Linux machine in the
 same LAN (mini PC, Raspberry Pi) works too.
 
@@ -27,6 +28,8 @@ Tuya cloud and sleep again, so there is no local connection to keep. Use the
 - Persistent local connection to one or **many gateways** at once.
 - Sensors identified by `cid`; each mapped to a portal sensor name.
 - Temperature data point and scale can be set per gateway in the config.
+- Battery level of each sensor (percent) forwarded as well, when the sensor
+  reports it.
 - **Every reading is forwarded immediately**; nothing is cached or re-sent,
   so a sensor that stops transmitting is visible on the portal right away.
 - Sending runs in a separate thread - a slow portal never blocks reading.
@@ -73,7 +76,7 @@ The collector looks for its config in this order: `--config FILE`,
 ```json
 {
   "portal": {
-    "url": "http://your-domain/",
+    "url": "https://your-domain/",
     "api_key": "API_KEY",
     "timeout_s": 15,
     "retries": 3,
@@ -101,7 +104,7 @@ The collector looks for its config in this order: `--config FILE`,
 
 | Key | Default | Meaning |
 |---|---|---|
-| `portal.url` | required | portal address; samples are sent as `GET url?s=NAME&t=TEMP&k=API_KEY` |
+| `portal.url` | required | portal address; samples are sent as `GET url?k=API_KEY&s=NAME&t=TEMP` or `...&b=BATTERY` |
 | `portal.api_key` | required | the portal's `API_KEY` (at least 8 letters and digits); until the placeholder is replaced the collector does not start |
 | `portal.timeout_s` | 15 | HTTP timeout per request |
 | `portal.retries` | 3 | attempts on timeout / network error / HTTP 5xx |
@@ -117,9 +120,10 @@ The collector looks for its config in this order: `--config FILE`,
 | `gateways[].sensors` | required | map `cid -> name`; key `self` = sensor built into the gateway |
 | `gateways[].temperature_dp` | `"1"` | data point holding the temperature in the sensor messages |
 | `gateways[].scale` | 1 | Tuya scale of the temperature: degC = raw value / 10^scale (scale 1: `215` = 21.5 degC) |
+| `gateways[].battery_dp` | `"4"` | data point holding the sensor battery level in percent; `null` = do not forward battery levels |
 
-The defaults of `temperature_dp` and `scale` fit the weather stations; change
-them only for other gateway models.
+The defaults of `temperature_dp`, `scale` and `battery_dp` fit the weather
+stations; change them only for other gateway models.
 
 Rules:
 - Final portal name = prefix + name. Portal naming rules (see
@@ -134,6 +138,10 @@ Rules:
   per sensor per `MIN_INTERVAL_MINUTES` (9 min by default) and answers the
   rest with `OK skipped`. To keep more samples, lower that portal setting;
   the collector needs no change.
+- The station pushes the temperature and the battery level in separate
+  messages, so a battery level goes to the portal in a request of its own
+  (`b` without `t`). Sensors report it rarely, mostly when it changes. The
+  value is sent as whole percent, limited to 0-100.
 - The config holds the local keys and the portal key: keep it readable by
   root / the service user only.
 
@@ -330,18 +338,19 @@ accept very few local connections (see Troubleshooting).
 ## Logs
 
 ```
-2026-12-04 14:00:00 start v0.1.0: config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal http://your-domain/
+2026-12-04 14:00:00 start (dev): config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal https://your-domain/
 2026-12-04 14:00:00 weather-station: connected to 192.168.1.50
 2026-12-04 14:00:41 sent    home-garage        -0.4 C  OK              (only with -v, or after a failure)
+2026-12-04 14:00:42 sent    home-garage      battery 64 %  OK         (only with -v, or after a failure)
 2026-12-04 14:02:10 FAILED  home-cellar           1 C  HTTP 403 'ERR k'
 2026-12-04 14:05:00 weather-station: unknown sensor cid=AB9917 (2.1 C) - add it to 'sensors' to forward it
 2026-12-04 14:09:00 weather-station: disconnected (...), retry in 30 s
 ```
 
 Without `-v` only state changes and errors are logged, so a quiet log is
-normal. `OK skipped` means the portal accepted the request but stored nothing
-because the sensor already has a sample from the last `MIN_INTERVAL_MINUTES`
-(9 min by default).
+normal. `OK skipped` means the portal accepted the request but did not store
+the temperature, because the sensor already has a sample from the last
+`MIN_INTERVAL_MINUTES` (9 min by default).
 
 Interval statistics from a verbose log:
 `python3 tools/log_interval_stats.py collector.log`.
@@ -358,14 +367,16 @@ Interval statistics from a verbose log:
 | `WARN: Unable to import requests library` | harmless - only needed for Tuya cloud functions |
 | `FAILED ... HTTP 403 'ERR k'` | `portal.api_key` differs from the portal's `API_KEY` |
 | `FAILED ... HTTP 400 'ERR t'` | the value is outside -100 to 200 degC - check `scale` and `temperature_dp` |
-| `FAILED ... HTTP 503 'ERR setup'` | the portal is not installed yet; finish its installer |
+| `FAILED ... HTTP 400 'ERR b'` | the battery level is not a whole number 0-100 - check `battery_dp` |
+| `FAILED ... HTTP 503 'ERR setup'` | the portal is not installed yet, or its database is from another portal version; the portal owner has to install it |
 | `FAILED ... no connection` | portal unreachable; samples older than `max_queue_delay_s` are dropped |
 
 ## Portal protocol (summary)
 
-One sample per HTTP request: `GET <url>?s=<name>&t=<temp>&k=<API_KEY>`
-(details in [docs/protocol.md](../../docs/protocol.md)). The HTTP status
-decides: 2xx = accepted (`OK`, or `OK skipped` when the sensor already has a
+One sample per HTTP request: `GET <url>?k=<API_KEY>&s=<name>&t=<temp>`, or
+`...&b=<battery %>` for a battery level (details in
+[docs/protocol.md](../../docs/protocol.md)). The HTTP status decides: 2xx =
+accepted (`OK`, or `OK skipped` when the sensor already has a temperature
 sample from the last `MIN_INTERVAL_MINUTES`); 400 and 403 are not retried;
 timeouts and 5xx are retried up to `retries` times. The portal stores its
 own arrival time, so samples are never sent late.

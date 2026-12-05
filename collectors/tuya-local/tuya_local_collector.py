@@ -7,8 +7,10 @@ The collector keeps one persistent TCP connection (Tuya local protocol,
 port 6668) to every configured gateway, e.g. a Wi-Fi weather station with
 wireless 433 MHz sensors. Each sensor is a sub-device identified by a short
 "cid"; every time a sensor transmits, the gateway pushes the new values to
-connected clients. Each pushed temperature is forwarded to the TempGrid
-portal as one HTTP sample, immediately and without filtering.
+connected clients. Each pushed temperature and battery level is forwarded
+to the TempGrid portal as one HTTP sample, immediately and without filtering.
+The gateway pushes them in separate messages, so a battery level (rare: the
+sensors report it mostly when it changes) goes in a request of its own.
 
 Tuya Wi-Fi devices without a gateway (e.g. battery thermometers) are not
 supported: they wake up, report to the Tuya cloud and sleep again, so there
@@ -46,7 +48,8 @@ try:
 except ImportError:
     tinytuya = None
 
-VERSION = "0.1.0"
+# No version number before 1.0.0 (development, the protocol may still change).
+VERSION = "dev"
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG_PATHS = [
@@ -73,12 +76,19 @@ GATEWAY_SELF_KEY = "self"
 # 0.1 degC, i.e. Tuya scale 1 (value / 10^1). Other gateway models can set
 # their own data point and scale in the config.
 DEFAULT_TEMPERATURE_DP = "1"
+# Their sub-device sensors report the battery level in DP 4, already in percent.
+DEFAULT_BATTERY_DP = "4"
 DEFAULT_SCALE = 1
 MAX_SCALE = 3
 DEFAULT_PROTOCOL_VERSION = 3.5
 
 # Temperatures are sent with at most this many decimal places.
 TEMPERATURE_DECIMALS = 2
+
+# The portal accepts the battery level as a whole number of percent in this
+# range and rejects anything else, so the collector clamps it.
+BATTERY_MIN_PERCENT = 0
+BATTERY_MAX_PERCENT = 100
 
 # tinytuya error code for a single malformed message ("Invalid JSON").
 TINYTUYA_ERR_INVALID_JSON = "900"
@@ -121,6 +131,26 @@ def format_temperature(temperature_c):
     if text == "-0":
         text = "0"
     return text
+
+
+def clamp_battery_percent(raw_value):
+    """Whole percent within BATTERY_MIN_PERCENT..BATTERY_MAX_PERCENT."""
+    percent = int(round(raw_value))
+    if percent < BATTERY_MIN_PERCENT:
+        return BATTERY_MIN_PERCENT
+    if percent > BATTERY_MAX_PERCENT:
+        return BATTERY_MAX_PERCENT
+    return percent
+
+
+def describe_values(temperature_c, battery_percent):
+    """Log text of one sample, e.g. '21.5 C', 'battery 87 %' or both."""
+    parts = []
+    if temperature_c is not None:
+        parts.append(f"{format_temperature(temperature_c):>6} C")
+    if battery_percent is not None:
+        parts.append(f"battery {battery_percent} %")
+    return "  ".join(parts)
 
 
 def is_number(value):
@@ -231,6 +261,14 @@ def normalize_gateway(gateway, default_label, default_prefix, used_names):
         raise ConfigError(f"{label}: 'temperature_dp' must be a number, e.g. \"1\"")
     gateway["temperature_dp"] = temperature_dp
 
+    # null in the config turns battery forwarding off for this gateway.
+    gateway.setdefault("battery_dp", DEFAULT_BATTERY_DP)
+    if gateway["battery_dp"] is not None:
+        battery_dp = str(gateway["battery_dp"])
+        if not DATA_POINT_PATTERN.match(battery_dp):
+            raise ConfigError(f"{label}: 'battery_dp' must be a number, e.g. \"4\", or null")
+        gateway["battery_dp"] = battery_dp
+
     gateway.setdefault("scale", DEFAULT_SCALE)
     scale = gateway["scale"]
     if not is_plain_integer(scale) or scale < 0 or scale > MAX_SCALE:
@@ -286,19 +324,24 @@ class PortalClient:
         self.retries = portal_config["retries"]
         self.retry_delay = portal_config["retry_delay_s"]
 
-    def build_url(self, sensor_name, temperature_c):
+    def build_url(self, sensor_name, temperature_c, battery_percent):
+        """Parameters in the order of docs/protocol.md: k, s, then the values.
+        temperature_c or battery_percent may be None, but not both."""
         parameters = {
-            "s": sensor_name,
-            "t": format_temperature(temperature_c),
             "k": self.api_key,
+            "s": sensor_name,
         }
+        if temperature_c is not None:
+            parameters["t"] = format_temperature(temperature_c)
+        if battery_percent is not None:
+            parameters["b"] = str(battery_percent)
         separator = "&" if "?" in self.url else "?"
         return self.url + separator + urllib.parse.urlencode(parameters)
 
-    def send_sample(self, sensor_name, temperature_c):
+    def send_sample(self, sensor_name, temperature_c, battery_percent):
         """Returns (accepted, detail). The HTTP status decides: 2xx (OK or
         OK skipped) = accepted, 5xx = retried, 4xx = rejected at once."""
-        request_url = self.build_url(sensor_name, temperature_c)
+        request_url = self.build_url(sensor_name, temperature_c, battery_percent)
 
         for attempt in range(1, self.retries + 1):
             is_last_attempt = attempt == self.retries
@@ -347,8 +390,8 @@ class SampleSender(threading.Thread):
         self.failing_sensors = set()
         self.name_width = 20
 
-    def submit(self, sensor_name, temperature_c):
-        sample = (time.monotonic(), sensor_name, temperature_c)
+    def submit(self, sensor_name, temperature_c, battery_percent):
+        sample = (time.monotonic(), sensor_name, temperature_c, battery_percent)
         try:
             self.samples.put_nowait(sample)
         except queue.Full:
@@ -356,13 +399,13 @@ class SampleSender(threading.Thread):
             # would be too old to send anyway.
             pass
 
-    def describe(self, sensor_name, temperature_c):
-        return f"{sensor_name:<{self.name_width}} {format_temperature(temperature_c):>6} C"
+    def describe(self, sensor_name, temperature_c, battery_percent):
+        return f"{sensor_name:<{self.name_width}} {describe_values(temperature_c, battery_percent)}"
 
     def run(self):
         dropped_count = 0
         while True:
-            queued_at, sensor_name, temperature_c = self.samples.get()
+            queued_at, sensor_name, temperature_c, battery_percent = self.samples.get()
 
             waited = time.monotonic() - queued_at
             if waited > self.max_queue_delay:
@@ -373,17 +416,17 @@ class SampleSender(threading.Thread):
                 dropped_count = 0
 
             if self.dry_run:
-                log(f"dry-run {self.describe(sensor_name, temperature_c)}")
+                log(f"dry-run {self.describe(sensor_name, temperature_c, battery_percent)}")
                 continue
 
-            accepted, detail = self.portal.send_sample(sensor_name, temperature_c)
+            accepted, detail = self.portal.send_sample(sensor_name, temperature_c, battery_percent)
             if accepted:
                 recovered = sensor_name in self.failing_sensors
                 if self.verbose or recovered:
-                    log(f"sent    {self.describe(sensor_name, temperature_c)}  {detail}")
+                    log(f"sent    {self.describe(sensor_name, temperature_c, battery_percent)}  {detail}")
                 self.failing_sensors.discard(sensor_name)
             else:
-                log(f"FAILED  {self.describe(sensor_name, temperature_c)}  {detail}")
+                log(f"FAILED  {self.describe(sensor_name, temperature_c, battery_percent)}  {detail}")
                 self.failing_sensors.add(sensor_name)
 
 
@@ -411,6 +454,7 @@ class GatewayListener(threading.Thread):
         self.label = gateway_config["name"]
         self.sensors = gateway_config["sensors"]
         self.temperature_dp = gateway_config["temperature_dp"]
+        self.battery_dp = gateway_config["battery_dp"]
         self.divisor = 10 ** gateway_config["scale"]
         self.sender = sender
         self.verbose = verbose
@@ -467,24 +511,39 @@ class GatewayListener(threading.Thread):
         if self.verbose:
             log(f"{self.label}: reading {shown_cid} {data_points}")
 
-        if self.temperature_dp not in data_points:
-            # Humidity / battery only - the portal accepts temperature only.
+        temperature_c = self.read_temperature(data_points)
+        battery_percent = self.read_battery(data_points)
+        if temperature_c is None and battery_percent is None:
+            # Humidity only - the portal does not accept it.
             return
-
-        raw_value = data_points[self.temperature_dp]
-        if not is_number(raw_value):
-            return
-        temperature_c = raw_value / self.divisor
 
         sensor_name = self.sensors.get(cid)
         if sensor_name is None:
             if cid not in self.reported_unknown:
                 self.reported_unknown.add(cid)
                 log(f"{self.label}: unknown sensor cid={shown_cid} "
-                    f"({format_temperature(temperature_c)} C) - add it to 'sensors' to forward it")
+                    f"({describe_values(temperature_c, battery_percent)}) - add it to 'sensors' to forward it")
             return
 
-        self.sender.submit(sensor_name, temperature_c)
+        self.sender.submit(sensor_name, temperature_c, battery_percent)
+
+    def read_temperature(self, data_points):
+        """Temperature in degC from the configured data point, or None."""
+        if self.temperature_dp not in data_points:
+            return None
+        raw_value = data_points[self.temperature_dp]
+        if not is_number(raw_value):
+            return None
+        return raw_value / self.divisor
+
+    def read_battery(self, data_points):
+        """Battery level in whole percent, clamped to 0-100, or None."""
+        if self.battery_dp is None or self.battery_dp not in data_points:
+            return None
+        raw_value = data_points[self.battery_dp]
+        if not is_number(raw_value):
+            return None
+        return clamp_battery_percent(raw_value)
 
 
 def check_gateways(config):
@@ -554,8 +613,8 @@ def main():
     sender.name_width = max(len(name) for name in all_names)
 
     gateway_count = len(config["gateways"])
-    mode = " (dry-run)" if arguments.dry_run else ""
-    log(f"start v{VERSION}{mode}: config {config_path}, {gateway_count} gateway(s), "
+    mode = ", dry-run" if arguments.dry_run else ""
+    log(f"start ({VERSION}{mode}): config {config_path}, {gateway_count} gateway(s), "
         f"{len(all_names)} sensor(s), portal {portal_config['url']}")
 
     sender.start()

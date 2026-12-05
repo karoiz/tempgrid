@@ -1,6 +1,6 @@
 {
   "portal": {
-    "url": "http://your-domain/",
+    "url": "https://your-domain/",
     "api_key": "API_KEY",
     "timeout_s": 15,
     "retries": 3,
