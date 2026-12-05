@@ -35,7 +35,7 @@ All files are served by the portal itself: browsers load nothing from other serv
    - the database file with the `readings` and `battery_levels` tables.
 
    Nothing is created until you click **Install**; existing files are never overwritten. Afterwards the installer reports what it did and shows a link to the database file, which must return 403. If PHP cannot create the directory, the installer shows shell commands to create it by hand.
-4. Test: `curl "http://your-domain/?k=API_KEY&s=test-sensor&t=21.5"` should return `OK`, and `test-sensor` should appear on the home page.
+4. Test: `curl "https://your-domain/?k=API_KEY&s=test-sensor&t=21.5"` should return `OK`, and `test-sensor` should appear on the home page.
 
 Until the installation is done, samples are answered with `503 ERR setup` (see [docs/protocol.md](../docs/protocol.md)). To install again from scratch, delete the database file.
 
@@ -83,6 +83,8 @@ SQLite file (`DB_PATH`):
 
 The installer stores the version of the database layout in the file (`PRAGMA user_version`). When the portal finds a database of another version, the page says so and samples are answered with `503 ERR setup`. Before version 1.0.0 the version stays 0 while the layout may still change: after an update that changes it, delete the database file and open the portal to install it anew.
 
+Every response of the portal carries `X-Content-Type-Options: nosniff`, so browsers use its declared type and never guess another one.
+
 Database errors are shown on the public page and in responses only as a short message (`ERR db`); the details go to the web server's error log.
 
 ## Security
@@ -93,7 +95,7 @@ Database errors are shown on the public page and in responses only as a short me
   openssl rand -hex 6
   ```
 
-- Enable HTTPS; over plain HTTP the key travels in clear text.
+- Enable HTTPS (e.g. a free Let's Encrypt certificate from your hosting provider) and use the `https://` address everywhere; over plain HTTP the key travels in clear text.
 - Protect the database. If `DB_PATH` points inside the web root (the default `data/` folder does), anyone could download the whole database file. Either move it outside the web root, or block HTTP access to its folder. On Apache 2.4+ and LiteSpeed, the installer can create the `.htaccess` file for you; this is its content:
 
   ```apache

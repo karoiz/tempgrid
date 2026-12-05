@@ -8,7 +8,7 @@ A new sample is sent with a single HTTP request to the server's home page, with 
 
 | Item | Value |
 | --- | --- |
-| Address | `http://your-domain/` (home page, same address as the charts) |
+| Address | `https://your-domain/` (home page, same address as the charts) |
 | Method | `GET` or `POST` |
 | Parameter encoding | query string (`?k=<api-key>&s=<sensor-name>&t=<temperature °C>&b=<battery %>`) or `application/x-www-form-urlencoded` form in the POST body |
 | Response | `text/plain; charset=utf-8`, a single line ending with `\n` |
@@ -17,14 +17,14 @@ A new sample is sent with a single HTTP request to the server's home page, with 
 Simplest call:
 
 ```
-http://your-domain/?k=API_KEY&s=sensor1&t=21.5
+https://your-domain/?k=API_KEY&s=sensor1&t=21.5
 ```
 
 With the battery level, or the battery level alone:
 
 ```
-http://your-domain/?k=API_KEY&s=sensor1&t=21.5&b=87
-http://your-domain/?k=API_KEY&s=sensor1&b=87
+https://your-domain/?k=API_KEY&s=sensor1&t=21.5&b=87
+https://your-domain/?k=API_KEY&s=sensor1&b=87
 ```
 
 The order of parameters does not matter; the documentation writes them as `k`, `s`, then the values.
@@ -104,22 +104,23 @@ Each example sends one sample and checks whether the HTTP status is 2xx (curl wi
 **curl (GET)**
 
 ```bash
-curl -fsS "http://your-domain/?k=API_KEY&s=sensor1&t=21.5"
+curl -fsS "https://your-domain/?k=API_KEY&s=sensor1&t=21.5"
 ```
 
 **curl (POST, form)**
 
 ```bash
-curl -fsS -X POST http://your-domain/ \
+curl -fsS -X POST https://your-domain/ \
   --data-urlencode "k=API_KEY" --data-urlencode "s=sensor1" --data-urlencode "t=21.5"
 ```
 
 **OpenWrt / BusyBox (sh)**
 
 ```sh
-uclient-fetch -q -T 15 -O - "http://your-domain/?k=API_KEY&s=sensor1&t=21.5"
-# or: wget -q -O - "http://your-domain/?k=API_KEY&s=sensor1&t=21.5"
+uclient-fetch -q -T 15 -O - "https://your-domain/?k=API_KEY&s=sensor1&t=21.5"
 ```
+
+Standard OpenWrt images already include HTTPS support (TLS library and CA certificates). If a minimal image lacks it: `apk add libustream-mbedtls ca-bundle`.
 
 **Python 3 (standard library)**
 
@@ -128,7 +129,7 @@ import urllib.error, urllib.parse, urllib.request
 
 def send(name, temp, key):
     q = {"k": key, "s": name, "t": f"{temp:.2f}"}
-    url = "http://your-domain/?" + urllib.parse.urlencode(q)
+    url = "https://your-domain/?" + urllib.parse.urlencode(q)
     try:
         with urllib.request.urlopen(url, timeout=15) as r:
             return 200 <= r.status < 300
@@ -141,12 +142,14 @@ send("sensor1", 21.5, "API_KEY")
 **ESP32 / ESP8266 (Arduino)**
 
 ```cpp
-#include <HTTPClient.h>   // ESP8266: <ESP8266HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 
 bool sendTemp(const char* name, float temp) {
-  WiFiClient client;
+  WiFiClientSecure client;
+  client.setCACert(ROOT_CA_PEM);   // the root certificate of the portal's HTTPS certificate
   HTTPClient http;
-  String url = String("http://your-domain/?k=API_KEY&s=") + name + "&t=" + String(temp, 2);
+  String url = String("https://your-domain/?k=API_KEY&s=") + name + "&t=" + String(temp, 2);
   http.begin(client, url);
   int code = http.GET();
   bool ok = (code >= 200 && code < 300);
@@ -155,10 +158,12 @@ bool sendTemp(const char* name, float temp) {
 }
 ```
 
+`ROOT_CA_PEM` is the root certificate of the portal's certificate as text, e.g. ISRG Root X1 for Let's Encrypt. `client.setInsecure()` instead of `setCACert()` also encrypts the connection, but does not check that it really talks to your portal. On ESP8266 use `BearSSL::WiFiClientSecure` from `<WiFiClientSecureBearSSL.h>` and `<ESP8266HTTPClient.h>`.
+
 **PowerShell (Windows)**
 
 ```powershell
-Invoke-RestMethod "http://your-domain/?k=API_KEY&s=sensor1&t=21.5"
+Invoke-RestMethod "https://your-domain/?k=API_KEY&s=sensor1&t=21.5"
 ```
 
 ## Reading data
@@ -167,7 +172,7 @@ Two addresses return data from the portal. They do not require a key, and any we
 
 ### History of a sensor
 
-`GET http://your-domain/?history=<sensor-name>&days=<days>`
+`GET https://your-domain/?history=<sensor-name>&days=<days>`
 
 | Parameter | Format | Default |
 | --- | --- | --- |
@@ -186,7 +191,7 @@ A known sensor with no samples in the period returns an empty `points` list; a s
 
 ### Latest reading of a sensor
 
-`GET http://your-domain/?latest=<sensor-name>`
+`GET https://your-domain/?latest=<sensor-name>`
 
 | Parameter | Format | Default |
 | --- | --- | --- |
@@ -261,4 +266,4 @@ A page served over `https://` can only fetch from an `https://` address, so the 
 - **Visibility:** a sensor appears on the page and in `?latest=` only after its first temperature sample `t`; a battery level alone does not make it visible.
 - **Battery:** send `b` when the source reports it, as whole percent 0–100; sending it with every temperature sample is fine, only the latest value is kept.
 - **Bad readings:** drop values known to be wrong on the client side, e.g. 85 °C from a DS18B20 after reset. The median filter also hides single spikes.
-- **Security:** keep the key in the collector's local configuration, never in a repository. Over HTTP the key travels in plain text; with HTTPS enabled use the `https://` address.
+- **Security:** keep the key in the collector's local configuration, never in a repository. Always use the `https://` address: over plain `http://` the key travels in clear text.

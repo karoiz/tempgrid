@@ -45,6 +45,10 @@ require PORTAL_DIRECTORY . '/src/home.php';
 
 date_default_timezone_set(TIMEZONE);
 
+// Every response (page, protocol text, JSON) declares its Content-Type; browsers must use it as is
+// and never guess another type from the content.
+header('X-Content-Type-Options: nosniff');
+
 
 // ===================== ROUTING =====================
 
