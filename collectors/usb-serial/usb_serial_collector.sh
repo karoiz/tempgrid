@@ -441,12 +441,10 @@ parse_frame() {
 
 # --- sending --------------------------------------------------------------------
 
-# Sends one sample. The form goes to curl on stdin (POST), so the key never
-# appears on a command line (visible in ps). Returns 0 when the portal
-# accepted it; 1 when it was not sent, either after the retries (5xx,
-# no response) or at once when retrying makes no sense (3xx, 4xx).
-# curl's own error messages (timeout, DNS, TLS) go straight to stderr,
-# i.e. to the log.
+# Sends one sample with GET. Returns 0 when the portal accepted it; 1 when
+# it was not sent, either after the retries (5xx, no response) or at once
+# when retrying makes no sense (3xx, 4xx). curl's own error messages
+# (timeout, DNS, TLS) go straight to stderr, i.e. to the log.
 send_sample() {
 	target_sensor=$1
 	temperature_to_send=$2
@@ -454,12 +452,13 @@ send_sample() {
 		log "dry run: $target_sensor t=$temperature_to_send"
 		return 0
 	fi
+	# Parameters in the order of docs/protocol.md; none needs URL encoding.
+	sample_url="${PORTAL_URL}?k=$API_KEY&s=$target_sensor&t=$temperature_to_send"
 	attempt=0
 	while true; do
 		attempt=$((attempt + 1))
-		curl_output=$(printf 'k=%s&s=%s&t=%s' "$API_KEY" "$target_sensor" "$temperature_to_send" |
-			curl --silent --show-error --max-time "$REQUEST_TIMEOUT_SECONDS" \
-				--data-binary @- --write-out '\n%{http_code}' "$PORTAL_URL")
+		curl_output=$(curl --silent --show-error --max-time "$REQUEST_TIMEOUT_SECONDS" \
+			--write-out '\n%{http_code}' "$sample_url")
 		http_status=${curl_output##*[!0-9]}
 		response_text=$(echo "$curl_output" | head -n 1)
 		if [ "$http_status" = "$NO_RESPONSE_STATUS" ]; then

@@ -51,8 +51,8 @@ every sample reaches the portal a moment after it was measured.
   sensor and continues when it is back.
 - Sends the first sample right after start, then once per interval, timed by
   the time since boot: a clock corrected by NTP after boot does not disturb it.
-- Retries per the portal protocol (never after a redirect or 4xx); the key
-  travels in the POST body, never on a command line.
+- Sends with GET, like the other collectors; retries per the portal protocol
+  (never after a redirect or 4xx).
 - Plain POSIX sh - no Python, nothing to compile.
 - Diagnostic modes: `--list-ports`, `--once`, `--dry-run`, `-v`.
 

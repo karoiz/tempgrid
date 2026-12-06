@@ -377,8 +377,7 @@ class PortalClient:
             parameters["t"] = format_temperature(sample.temperature_c)
         if sample.battery_percent is not None:
             parameters["b"] = str(sample.battery_percent)
-        separator = "&" if "?" in self.url else "?"
-        return self.url + separator + urllib.parse.urlencode(parameters)
+        return self.url + "?" + urllib.parse.urlencode(parameters)
 
     def send_sample(self, sample):
         """Returns (accepted, detail). The HTTP status decides: 2xx (OK or

@@ -27,6 +27,10 @@ Configuration file: `<config.local.…>` (git-ignored; copy from `<config.exampl
 | sensor mapping | source identifier → sensor name `s` (see naming rules in [protocol](../../docs/protocol.md)) |
 | interval | for polled sources: 10 min (slightly above the portal's minimum interval, 9 min by default); push sources forward every reading |
 
+## Sending samples
+
+Each sample goes to the portal as one GET request with the parameters in the query string (`k`, `s`, then the values, see the [protocol](../../docs/protocol.md)), like in the other collectors. Redirects are not followed: a 3xx answer means a wrong portal URL and is logged, without retrying. The key is never passed on the command line of a long-running process.
+
 ## Running
 
 <cron / systemd unit / firmware loop>. Send each sample right after it is measured – never queue samples for later.
