@@ -102,6 +102,8 @@ HTTPS_URL_PREFIX = "https://"
 
 HTTP_SUCCESS_MIN = 200
 HTTP_SUCCESS_LIMIT = 300
+HTTP_REDIRECT_MIN = 300
+HTTP_REDIRECT_LIMIT = 400
 HTTP_SERVER_ERROR_MIN = 500
 RESPONSE_READ_LIMIT_BYTES = 200
 RESPONSE_LOG_LIMIT_CHARS = 60
@@ -357,10 +359,21 @@ def portal_sensor_name(gateway, short_name, used_names):
 # TempGrid portal
 # --------------------------------------------------------------------------
 
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Does not follow redirects: urllib then raises HTTPError with the 3xx
+    status. The portal never redirects, so a 3xx means a wrong portal.url
+    (e.g. http:// on a host that forces https://) - and following it would
+    keep sending the key to the wrong address, silently."""
+
+    def redirect_request(self, request, response_file, code, message, headers, new_url):
+        return None
+
+
 class PortalClient:
     """Sends single samples using the portal protocol (docs/protocol.md)."""
 
     def __init__(self, portal_config):
+        self.opener = urllib.request.build_opener(NoRedirectHandler())
         self.url = portal_config["url"]
         self.api_key = portal_config["api_key"]
         self.timeout = portal_config["timeout_s"]
@@ -381,13 +394,13 @@ class PortalClient:
 
     def send_sample(self, sample):
         """Returns (accepted, detail). The HTTP status decides: 2xx (OK or
-        OK skipped) = accepted, 5xx = retried, 4xx = rejected at once."""
+        OK skipped) = accepted, 5xx = retried, 3xx and 4xx = rejected at once."""
         request_url = self.build_url(sample)
 
         for attempt in range(1, self.attempts + 1):
             is_last_attempt = attempt == self.attempts
             try:
-                with urllib.request.urlopen(request_url, timeout=self.timeout) as response:
+                with self.opener.open(request_url, timeout=self.timeout) as response:
                     status = response.status
                     body = response.read(RESPONSE_READ_LIMIT_BYTES)
             except urllib.error.HTTPError as error:
@@ -410,6 +423,10 @@ class PortalClient:
             if status >= HTTP_SERVER_ERROR_MIN and not is_last_attempt:
                 time.sleep(self.retry_delay)
                 continue
+
+            # HTTP 3xx: wrong portal.url; retrying cannot help.
+            if HTTP_REDIRECT_MIN <= status < HTTP_REDIRECT_LIMIT:
+                return False, f"HTTP {status} - the portal redirects, check portal.url (https://, trailing /)"
 
             # HTTP 400/403 ("ERR k", "ERR s", ...): retrying cannot help.
             return False, f"HTTP {status} {first_line!r}"
