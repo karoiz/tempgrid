@@ -8,7 +8,8 @@ Lightweight, generic temperature monitoring. Independent **collectors** gather t
 
 ```
  Tuya device (LAN) ──► collectors/tuya-local ──┐
- Tuya cloud ─────────► collectors/tuya-cloud ──┼──► HTTP (docs/protocol.md) ──► portal/ ──► public charts
+ Tuya cloud ─────────► collectors/tuya-cloud ──┤
+ USB serial sensor ──► collectors/usb-serial ──┼──► HTTP (docs/protocol.md) ──► portal/ ──► public charts
  …future sources ────► collectors/…          ──┘
 ```
 
@@ -24,6 +25,7 @@ Collectors do not depend on each other or on portal internals – only on the pr
 | --- | --- | --- |
 | [tuya-local](collectors/tuya-local/README.md) | Tuya devices on the local network, no cloud | a machine in the same LAN |
 | [tuya-cloud](collectors/tuya-cloud/README.md) | Tuya cloud, forwarded to the portal | Debian (systemd service) |
+| [usb-serial](collectors/usb-serial/README.md) | temperature sensors sending text frames over a USB serial port (tested: Papouch TMU) | OpenWrt or Linux (procd / systemd service) |
 
 New collectors start from [`collectors/_template`](collectors/_template/README.md).
 

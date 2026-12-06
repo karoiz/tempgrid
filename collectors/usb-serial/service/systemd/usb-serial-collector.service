@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+# SPDX-License-Identifier: AGPL-3.0-only
+# systemd unit for the TempGrid USB serial collector (Debian, Raspberry Pi OS).
+# Installed by install/install-linux.sh. Logs: journalctl -u usb-serial-collector -f
+
+[Unit]
+Description=TempGrid collector - USB serial temperature sensors
+Documentation=file:///opt/tempgrid/usb-serial/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tempgrid
+Group=tempgrid
+# Serial ports (/dev/ttyUSB*, /dev/ttyACM*) belong to the group dialout.
+SupplementaryGroups=dialout
+ExecStart=/opt/tempgrid/usb-serial/usb_serial_collector.sh --config /etc/tempgrid/usb-serial.conf
+Restart=always
+RestartSec=30
+
+# Hardening - the collector needs the serial ports, /sys (read only) and
+# outgoing network access.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-ttyUSB rw
+DeviceAllow=char-ttyACM rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
