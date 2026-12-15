@@ -216,10 +216,13 @@ Alternatively run the collector with `-v --dry-run` and read the
 
 ## Installation - OpenWrt
 
-Requires OpenWrt 25.x or newer (apk package manager) with Python 3.13. The
-collector needs the same Python packages as `tuya-local`, so on a router
-that already runs it the installation adds only `websocket-client` (about
-0.4 MB). Running, it needs about as much memory as `tuya-local`.
+Requires OpenWrt 25.x or newer (apk package manager) with Python 3.13.
+Measured on a fresh OpenWrt 25.12 router: the installation takes about
+10 MB of flash (`df -h /overlay`), and the running collector about 30 MB of
+RAM. Plan for about 20 MB of free flash: pip and the full Python are
+installed for a moment and removed again. The collector needs the same
+Python packages as `tuya-local`, so on a router that already runs it the
+installation adds only `websocket-client` (about 0.4 MB).
 
 ### Automatic installation
 

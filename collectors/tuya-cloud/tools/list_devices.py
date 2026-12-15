@@ -26,6 +26,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import os
 import re
 import sys
 import time
@@ -33,7 +34,6 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-import uuid
 
 MINIMUM_PYTHON_VERSION = (3, 13)
 
@@ -56,6 +56,9 @@ TOKEN_ERROR_CODES = {1010, 1011}
 TOKEN_RENEW_MARGIN_S = 120
 DEFAULT_TOKEN_LIFETIME_S = 3600
 MILLISECONDS_PER_SECOND = 1000
+# Random bytes of the 'nonce' header of every signed request. os.urandom is
+# used instead of the uuid module, which OpenWrt's python3-light lacks.
+NONCE_BYTES = 16
 
 # Codes that hold a temperature contain one of these words, unless they are
 # settings or alarms, which contain one of the excluded words.
@@ -103,7 +106,7 @@ class TuyaCloud:
     def signed_headers(self, path, token):
         """Request headers with the HMAC-SHA256 signature of Tuya's API."""
         timestamp = str(int(time.time() * MILLISECONDS_PER_SECOND))
-        nonce = uuid.uuid4().hex
+        nonce = os.urandom(NONCE_BYTES).hex()
         empty_body_hash = hashlib.sha256(b"").hexdigest()
         string_to_sign = "\n".join(["GET", empty_body_hash, "", path])
         message = self.access_id + token + timestamp + nonce + string_to_sign

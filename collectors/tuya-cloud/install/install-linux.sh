@@ -119,6 +119,15 @@ then
 	exit 1
 fi
 
+# tools/list_devices.py runs with the system python3 (see README) and needs only the standard
+# library; --help fails when one of the modules it imports is missing.
+if ! python3 "$INSTALL_DIR/tools/list_devices.py" --help >/dev/null 2>&1
+then
+	echo "ERROR: tools/list_devices.py cannot start:"
+	python3 "$INSTALL_DIR/tools/list_devices.py" --help >/dev/null
+	exit 1
+fi
+
 if [ "$WAS_RUNNING" = "1" ]
 then
 	systemctl restart "$SERVICE_NAME"
