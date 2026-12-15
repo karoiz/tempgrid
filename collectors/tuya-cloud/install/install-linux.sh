@@ -90,7 +90,7 @@ fi
 "$VENV_DIR/bin/pip" install --upgrade pip >/dev/null
 
 echo "== installing websocket-client and pycryptodomex"
-"$VENV_DIR/bin/pip" install --upgrade -r "$INSTALL_DIR/requirements.txt"
+"$VENV_DIR/bin/pip" install --upgrade --no-deps -r "$INSTALL_DIR/requirements.txt"
 
 # --- configuration ---------------------------------------------------------
 mkdir -p "$CONFIG_DIR"

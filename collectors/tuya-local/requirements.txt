@@ -1,5 +1,8 @@
 # Python >= 3.13
-# tinytuya pulls in 'cryptography' by default. On small systems (OpenWrt) install
-# tinytuya with --no-deps and provide AES-GCM via pycryptodomex instead
-# (see README.md). Protocol 3.5 needs AES-GCM: pyaes is NOT sufficient.
+# Install with --no-deps:  pip install --no-deps -r requirements.txt
+# tinytuya's default dependencies (cryptography, requests, colorama) are not
+# used by the collector, and cryptography is too heavy for small systems.
+# AES-GCM (needed for protocol 3.5; pyaes is NOT sufficient) comes from
+# pycryptodomex instead. pycryptodomex itself has no dependencies.
 tinytuya>=1.13
+pycryptodomex>=3.20

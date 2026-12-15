@@ -250,8 +250,14 @@ def load_config(path):
 
     # portal name -> label of the gateway that uses it
     used_names = {}
+    # gateway labels used in the log, which must tell the gateways apart
+    used_labels = set()
     for index, gateway in enumerate(gateways):
         normalize_gateway(gateway, f"gateway[{index}]", default_prefix, used_names)
+        label = gateway["name"]
+        if label in used_labels:
+            raise ConfigError(f"{label}: gateway name already used by another gateway")
+        used_labels.add(label)
 
     return config
 
@@ -330,7 +336,10 @@ def normalize_gateway(gateway, default_label, default_prefix, used_names):
     if not isinstance(gateway, dict):
         raise ConfigError(f"{default_label}: must be a JSON object")
 
-    label = gateway.get("name") or default_label
+    label = gateway.get("name", default_label)
+    if not isinstance(label, str) or not label.strip():
+        raise ConfigError(f"{default_label}: 'name' must be a non-empty string")
+    label = label.strip()
     gateway["name"] = label
     for required_key in ("device_id", "address", "local_key"):
         if not gateway.get(required_key):

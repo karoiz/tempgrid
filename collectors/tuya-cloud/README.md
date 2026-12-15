@@ -327,7 +327,7 @@ sudo mkdir -p /opt/tempgrid/tuya-cloud/tools /etc/tempgrid
 sudo cp tuya_cloud_collector.py requirements.txt /opt/tempgrid/tuya-cloud/
 sudo cp tools/list_devices.py /opt/tempgrid/tuya-cloud/tools/
 sudo python3 -m venv /opt/tempgrid/tuya-cloud/venv
-sudo /opt/tempgrid/tuya-cloud/venv/bin/pip install -r /opt/tempgrid/tuya-cloud/requirements.txt
+sudo /opt/tempgrid/tuya-cloud/venv/bin/pip install --no-deps -r /opt/tempgrid/tuya-cloud/requirements.txt
 sudo cp config.example.json /etc/tempgrid/tuya-cloud.json
 sudo chown root:tempgrid /etc/tempgrid /etc/tempgrid/tuya-cloud.json
 sudo chmod 750 /etc/tempgrid

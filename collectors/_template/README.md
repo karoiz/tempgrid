@@ -59,22 +59,26 @@ The collector looks for its config in this order: `--config FILE`,
 
 ## Installation - OpenWrt
 
-<Installer steps. The installer never enables autostart; that is a
-deliberate step for the admin.>
+<Automatic installation (installer steps), manual installation and
+uninstall. The installer never enables autostart; that is a deliberate step
+for the admin.>
 
 ## Installation - Linux (systemd)
 
-<Installer steps.>
+<Automatic installation, manual installation and uninstall.>
 
 ## Running
 
 As a procd (OpenWrt) or systemd (Linux) service - see the installation
-sections above.
+sections above. Logs: `logread -e <script name>` (OpenWrt),
+`journalctl -u <name>-collector -f` (Linux). Log lines carry no time of
+their own: `logread` and `journalctl` add it.
 
 | Option | Meaning |
 | --- | --- |
-| `--config FILE` | config file |
-| `-v` | log every reading and every sent sample |
+| `-c`, `--config FILE` | config file |
+| `-v`, `--verbose` | log every reading and every sent sample |
+| `--version` | print the version and exit |
 | <...> | <...> |
 
 ## Rejected readings

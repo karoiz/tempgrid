@@ -134,7 +134,11 @@ SENSORS="
 
 ## Installation - OpenWrt
 
-Requires OpenWrt 25.x or newer (apk). Copy the folder to the router (e.g.
+Requires OpenWrt 25.x or newer (apk).
+
+### Automatic installation
+
+Copy the folder to the router (e.g.
 `scp -O -r usb-serial root@router:/tmp/`) and run:
 
 ```sh
@@ -156,7 +160,32 @@ vi /etc/tempgrid/usb-serial.conf
 logread -e usb_serial_collector             # logs
 ```
 
+### Manual installation
+
+```sh
+apk add curl ca-bundle
+mkdir -p /opt/tempgrid/usb-serial /etc/tempgrid
+cp usb_serial_collector.sh /opt/tempgrid/usb-serial/
+chmod 755 /opt/tempgrid/usb-serial/usb_serial_collector.sh
+cp config.example.conf /etc/tempgrid/usb-serial.conf && chmod 600 /etc/tempgrid/usb-serial.conf
+echo "/etc/tempgrid/" >> /etc/sysupgrade.conf
+cp service/openwrt/usb-serial-collector /etc/init.d/ && chmod 755 /etc/init.d/usb-serial-collector
+/etc/init.d/usb-serial-collector enable   # start automatically at boot
+```
+
+### Uninstall
+
+```sh
+/etc/init.d/usb-serial-collector disable
+/etc/init.d/usb-serial-collector stop
+rm /etc/init.d/usb-serial-collector
+rm -r /opt/tempgrid/usb-serial /etc/tempgrid/usb-serial.conf
+sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf   # only if no other TempGrid collector is installed
+```
+
 ## Installation - Linux (systemd)
+
+### Automatic installation
 
 ```sh
 sudo sh install/install-linux.sh
@@ -177,6 +206,34 @@ sudo -u tempgrid /opt/tempgrid/usb-serial/usb_serial_collector.sh \
 sudo systemctl start usb-serial-collector
 sudo systemctl enable usb-serial-collector  # start automatically at boot
 journalctl -u usb-serial-collector -f       # logs
+```
+
+### Manual installation
+
+```sh
+sudo apt-get install -y curl
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin tempgrid
+sudo usermod --append --groups dialout tempgrid
+sudo mkdir -p /opt/tempgrid/usb-serial /etc/tempgrid
+sudo cp usb_serial_collector.sh /opt/tempgrid/usb-serial/
+sudo chmod 755 /opt/tempgrid/usb-serial/usb_serial_collector.sh
+sudo cp config.example.conf /etc/tempgrid/usb-serial.conf
+sudo chown root:tempgrid /etc/tempgrid /etc/tempgrid/usb-serial.conf
+sudo chmod 750 /etc/tempgrid
+sudo chmod 640 /etc/tempgrid/usb-serial.conf
+sudo cp service/systemd/usb-serial-collector.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable usb-serial-collector   # start automatically at boot
+```
+
+### Uninstall
+
+```sh
+sudo systemctl disable --now usb-serial-collector
+sudo rm /etc/systemd/system/usb-serial-collector.service
+sudo systemctl daemon-reload
+sudo rm -r /opt/tempgrid/usb-serial /etc/tempgrid/usb-serial.conf
+sudo userdel tempgrid      # only if no other TempGrid collector uses it
 ```
 
 ## Running

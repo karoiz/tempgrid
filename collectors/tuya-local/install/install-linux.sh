@@ -87,15 +87,9 @@ then
 fi
 "$VENV_DIR/bin/pip" install --upgrade pip >/dev/null
 
-echo "== installing tinytuya"
-if ! "$VENV_DIR/bin/pip" install --upgrade -r "$INSTALL_DIR/requirements.txt"
-then
-	# Fallback for boards where 'cryptography' cannot be installed:
-	# tinytuya without dependencies + pycryptodomex for AES-GCM.
-	echo "== default install failed, trying tinytuya + pycryptodomex"
-	"$VENV_DIR/bin/pip" install --upgrade --no-deps tinytuya
-	"$VENV_DIR/bin/pip" install --upgrade pycryptodomex
-fi
+echo "== installing tinytuya (without its unused default dependencies) and pycryptodomex"
+# The same set as on OpenWrt: tinytuya with --no-deps, AES-GCM from pycryptodomex.
+"$VENV_DIR/bin/pip" install --upgrade --no-deps -r "$INSTALL_DIR/requirements.txt"
 
 # --- configuration ---------------------------------------------------------
 mkdir -p "$CONFIG_DIR"

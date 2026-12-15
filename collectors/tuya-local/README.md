@@ -63,9 +63,9 @@ right after a connection is made are cached ones and are never sent (see
 ## Platform and requirements
 
 - Python 3.13 or newer (OpenWrt 25.x; Debian 13, Raspberry Pi OS based on
-  Debian 13, Ubuntu 25.04 or newer) with `tinytuya` and an AES-GCM library
-  (`cryptography` or `pycryptodomex`); protocol 3.5 does not work with
-  `pyaes`.
+  Debian 13, Ubuntu 25.04 or newer) with `tinytuya` (installed without its
+  default dependencies) and `pycryptodomex` for AES-GCM; protocol 3.5 does
+  not work with `pyaes`.
 - Every gateway reachable over TCP port 6668 from the machine running the
   collector (same LAN, or routed with that port allowed).
 - The **device id** and **local key** of every gateway (see *Getting the
@@ -133,7 +133,7 @@ The collector looks for its config in this order: `--config FILE`,
 | `portal.retry_delay_s` | 5 | pause between attempts |
 | `portal.max_queue_delay_s` | 60 | samples waiting longer than this are dropped (portal timestamps on arrival) |
 | `name_prefix` | `""` | prepended to every sensor name; can be overridden per gateway |
-| `gateways[].name` | `gateway[i]` | label used in logs |
+| `gateways[].name` | `gateway[i]` | label used in logs; unique among the gateways |
 | `gateways[].address` | required | gateway IP address (use a static DHCP lease) |
 | `gateways[].device_id` | required | Tuya device id of the gateway |
 | `gateways[].local_key` | required | Tuya local key of the gateway |
@@ -298,8 +298,9 @@ The installer:
 - installs `python3-venv` if it is missing,
 - creates the system user `tempgrid`,
 - copies the collector to `/opt/tempgrid/tuya-local/` and creates a virtual
-  environment in `venv/` with the requirements; if `cryptography` cannot be
-  installed, it falls back to `tinytuya --no-deps` + `pycryptodomex`,
+  environment in `venv/` with `tinytuya` (installed with `--no-deps`, as on
+  OpenWrt: the collector does not use its default dependencies) and
+  `pycryptodomex`,
 - creates `/etc/tempgrid/tuya-local.json` from the example (if missing),
   owned `root:tempgrid`, mode 640,
 - installs `tuya-local-collector.service` (runs as `tempgrid`, restarts
@@ -315,7 +316,7 @@ sudo useradd --system --no-create-home --shell /usr/sbin/nologin tempgrid
 sudo mkdir -p /opt/tempgrid/tuya-local /etc/tempgrid
 sudo cp tuya_local_collector.py requirements.txt /opt/tempgrid/tuya-local/
 sudo python3 -m venv /opt/tempgrid/tuya-local/venv
-sudo /opt/tempgrid/tuya-local/venv/bin/pip install -r /opt/tempgrid/tuya-local/requirements.txt
+sudo /opt/tempgrid/tuya-local/venv/bin/pip install --no-deps -r /opt/tempgrid/tuya-local/requirements.txt
 sudo cp config.example.json /etc/tempgrid/tuya-local.json
 sudo chown root:tempgrid /etc/tempgrid /etc/tempgrid/tuya-local.json
 sudo chmod 750 /etc/tempgrid
@@ -323,12 +324,6 @@ sudo chmod 640 /etc/tempgrid/tuya-local.json
 sudo cp service/systemd/tuya-local-collector.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable tuya-local-collector   # start automatically at boot
-```
-
-If `cryptography` cannot be installed, replace the `pip install -r` line with:
-```sh
-sudo /opt/tempgrid/tuya-local/venv/bin/pip install --no-deps tinytuya
-sudo /opt/tempgrid/tuya-local/venv/bin/pip install pycryptodomex
 ```
 
 Other init systems: run
@@ -413,6 +408,10 @@ with `-v` and wait for the line `sent    test-tuya-local ... OK`; this checks
 |---|---|
 | `Configuration error: 'portal.api_key' is required` | enter the portal's `API_KEY` in the config |
 | `Configuration error: ... invalid portal name` | use lowercase letters, digits and single hyphens only (prefix included) |
+| `Configuration error: ... 'local_key' is required` | the config still has the example `REPLACE_WITH_LOCAL_KEY` - enter the gateway's local key (see *Getting the gateway keys*) |
+| `Configuration error: ... 'version' must be one of ...` | use the protocol version shown by `tinytuya scan`, as a number (`3.5`, not `"3.5"`) |
+| `Configuration error: ... gateway name already used` | give every gateway its own `name` |
+| `Configuration error: 'name_prefix' must be a string` | write the prefix in quotes, e.g. `"home-"` |
 | `warning: portal.url uses http://` | the key travels in clear text - use `https://` |
 | `connected`, then nothing for minutes | normal: sensors transmit about every 5 min and only fresh pushes are forwarded. Use `-v` to see readings. |
 | `unknown sensor cid=...` | add the cid to `sensors` |
