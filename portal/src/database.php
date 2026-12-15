@@ -175,12 +175,12 @@ function battery_state(int $batteryLevel): string
     return BATTERY_STATE_HIGH;
 }
 
-/* Converts a database row to a chart point: [time in ms since 1970-01-01 UTC, temperature in °C]. */
+/* Converts a database row to a chart point: [Unix time in seconds, temperature in °C]. */
 function row_to_point(array $row): array
 {
-    $timestampMilliseconds = (int) $row['ts'] * MILLISECONDS_PER_SECOND;
+    $timestamp = (int) $row['ts'];
     $temperature = round((float) $row['temp'], 2);
-    return [$timestampMilliseconds, $temperature];
+    return [$timestamp, $temperature];
 }
 
 /*
@@ -213,10 +213,9 @@ function load_sensor_points(string $sensorName, int $fromTimestamp, bool $applyM
         $points = median_filter($points);
     }
 
-    $fromMilliseconds = $fromTimestamp * MILLISECONDS_PER_SECOND;
     $pointsInWindow = array_filter(
         $points,
-        fn(array $point): bool => $point[0] >= $fromMilliseconds,
+        fn(array $point): bool => $point[0] >= $fromTimestamp,
     );
     return array_values($pointsInWindow);
 }

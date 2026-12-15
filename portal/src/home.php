@@ -40,7 +40,7 @@ function load_sensor_cards(int $now, ?string $selectedSensorName): array
             'name'               => $sensorName,
             'label'              => LABELS[$sensorName] ?? $sensorName,
             'currentTemperature' => $currentTemperature,
-            'lastReadingMs'      => $lastReadingTimestamp * MILLISECONDS_PER_SECOND,
+            'lastReadingTime'    => $lastReadingTimestamp,
             'lastDayPoints'      => $lastDayPoints,
             'battery'            => battery_card_data($batteryLevels[$sensorName] ?? null),
         ];

@@ -79,7 +79,7 @@ function load_latest_reading(string $sensorName, bool $applyMedianFilter, int $n
     $reading = [
         'sensor'      => $sensorName,
         'label'       => LABELS[$sensorName] ?? $sensorName,
-        'time'        => $lastReadingTimestamp * MILLISECONDS_PER_SECOND,
+        'time'        => $lastReadingTimestamp,
         'temperature' => current_temperature($latestSample, $lastDayPoints),
         'filtered'    => $applyMedianFilter,
         'stale'       => $secondsSinceLastReading > STALE_MINUTES * SECONDS_PER_MINUTE,
@@ -100,6 +100,6 @@ function battery_fields(?array $batteryLevel): array
     return [
         'battery'       => $batteryLevel['level'],
         'battery_state' => battery_state($batteryLevel['level']),
-        'battery_time'  => $batteryLevel['ts'] * MILLISECONDS_PER_SECOND,
+        'battery_time'  => $batteryLevel['ts'],
     ];
 }

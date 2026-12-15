@@ -195,6 +195,8 @@ Invoke-RestMethod -MaximumRedirection 0 "https://your-domain/?k=API_KEY&s=sensor
 
 Two addresses return data from the portal. They do not require a key, and any website may read them from its own scripts: the responses carry `Access-Control-Allow-Origin: *` (CORS). Without that header the browser would not let a script on another website read the response.
 
+All times are Unix time in seconds (UTC), e.g. `1793990843`. In JavaScript use `new Date(time * 1000)`.
+
 ### History of a sensor
 
 `GET https://your-domain/?history=<sensor-name>&days=<days>`
@@ -205,11 +207,11 @@ Two addresses return data from the portal. They do not require a key, and any we
 | `days` | number of days back, 1 to `RETENTION_DAYS` (default 90); values outside this range are clamped to it | 7 |
 | `raw` | `1` = raw samples without the median filter | filtered |
 
-Example response (`points` = pairs \[time in ms since 1970-01-01 UTC, temperature in °C\], ascending by time):
+Example response (`points` = pairs \[Unix time in seconds, temperature in °C\], ascending by time):
 
 ```json
 {"sensor":"sensor1","days":7,"filtered":true,
- "points":[[1793990243000,21.5],[1793990843000,21.4]]}
+ "points":[[1793990243,21.5],[1793990843,21.4]]}
 ```
 
 A known sensor with no samples in the period returns an empty `points` list; a sensor that does not exist answers `404 unknown-sensor`.
@@ -227,20 +229,20 @@ A known sensor with no samples in the period returns an empty `points` list; a s
 Example response:
 
 ```json
-{"sensor":"sensor1","label":"Garage","time":1793990843000,"temperature":21.4,"filtered":true,"stale":false,
- "battery":87,"battery_state":"high","battery_time":1793988143000}
+{"sensor":"sensor1","label":"Garage","time":1793990843,"temperature":21.4,"filtered":true,"stale":false,
+ "battery":87,"battery_state":"high","battery_time":1793988143}
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `sensor`, `label` | sensor name and its display name (`LABELS` in the portal configuration, otherwise the name) |
-| `time` | time of the latest sample in ms since 1970-01-01 UTC |
+| `time` | time of the latest sample (Unix time in seconds) |
 | `temperature` | the value shown on the sensor's card: the last median-filtered point of the last 24 hours, or the latest sample if there is none (with `raw=1`: always the latest sample) |
 | `filtered` | whether `temperature` is median-filtered |
 | `stale` | `true` when the latest sample is older than `STALE_MINUTES` |
 | `battery` | latest battery level in percent, or `null` when the sensor never sent `b` |
 | `battery_state` | `low`, `middle` or `high` by the thresholds `BATTERY_LOW_PERCENT` and `BATTERY_MIDDLE_PERCENT`, or `null` |
-| `battery_time` | when the latest battery level was received, in ms since 1970-01-01 UTC, or `null` |
+| `battery_time` | when the latest battery level was received (Unix time in seconds), or `null` |
 
 With `format=text` the body is just the temperature with a decimal point, e.g. `21.4`, and errors are `ERR <code>` (`text/plain`).
 

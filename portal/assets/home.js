@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // TempGrid home page: sensor cards, charts and the details dialog.
-// Data from the server (SENSOR_CARDS, TEXT, STALE_AFTER_MS, SHOW_EMPTY_STATE, IS_SINGLE_SENSOR_VIEW) is defined
+// Data from the server (SENSOR_CARDS, TEXT, STALE_AFTER_SECONDS, SHOW_EMPTY_STATE, IS_SINGLE_SENSOR_VIEW) is defined
 // in an inline script in templates/home.php, before this file.
+// The server sends times as Unix time in seconds; they are converted to milliseconds (as Date and the
+// chart need them) with secondsToMilliseconds().
 
 // ===================== CONSTANTS =====================
-const MINUTE_MS = 60 * 1000;
+const MILLISECONDS_PER_SECOND = 1000;
+const MINUTE_MS = 60 * MILLISECONDS_PER_SECOND;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 const MAX_JOINED_GAP_MS = 30 * MINUTE_MS;   // gaps longer than this are not joined with a line
@@ -38,6 +41,10 @@ const BATTERY_LEVEL_MAX = 100;
 const KEY_PLACEHOLDER = 'API_KEY';
 
 // ===================== FORMATTING =====================
+function secondsToMilliseconds(seconds) {
+  return seconds * MILLISECONDS_PER_SECOND;
+}
+
 function cssVariable(name) {
   const styles = getComputedStyle(document.documentElement);
   return styles.getPropertyValue(name).trim();
@@ -122,7 +129,7 @@ function buildTimeTicks(minMs, maxMs, stepMs) {
 }
 
 // ===================== STATISTICS =====================
-// points = [[timestampMs, temperature], ...]
+// points = [[timestamp (Unix time in seconds), temperature], ...]
 
 function temperatureRange(points) {
   if (points.length === 0) {
@@ -159,7 +166,7 @@ function createChart(canvas, points, isLarge, visibleRangeMs) {
   const tickStepMs = chooseTimeTickStep(visibleRangeMs);
 
   const dataset = {
-    data: points.map(([timestampMs, temperature]) => ({ x: timestampMs, y: temperature })),
+    data: points.map(([timestamp, temperature]) => ({ x: secondsToMilliseconds(timestamp), y: temperature })),
     borderColor: accentColor,
     backgroundColor: accentColor,
     borderWidth: isLarge ? 1.5 : 1.2,
@@ -246,10 +253,11 @@ function appendMetaItem(metaElement, text, className) {
 }
 
 function fillCardMeta(metaElement, sensor) {
-  appendMetaItem(metaElement, TEXT.lastReading + formatDateTime(sensor.lastReadingMs));
+  const lastReadingMs = secondsToMilliseconds(sensor.lastReadingTime);
+  appendMetaItem(metaElement, TEXT.lastReading + formatDateTime(lastReadingMs));
 
-  const ageMs = Date.now() - sensor.lastReadingMs;
-  if (ageMs > STALE_AFTER_MS) {
+  const ageMs = Date.now() - lastReadingMs;
+  if (ageMs > secondsToMilliseconds(STALE_AFTER_SECONDS)) {
     appendMetaItem(metaElement, TEXT.noNewData, 'stale');
   }
 

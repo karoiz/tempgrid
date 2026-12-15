@@ -60,7 +60,7 @@ if (!defined('PORTAL_DIRECTORY')) {
 // ===================== DATA FROM THE SERVER =====================
 const SENSOR_CARDS = <?= json_encode($sensorCards, $jsonForScriptFlags) ?>;
 const TEXT = <?= json_encode(browser_texts(), $jsonForScriptFlags) ?>;
-const STALE_AFTER_MS = <?= STALE_MINUTES * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND ?>;
+const STALE_AFTER_SECONDS = <?= STALE_MINUTES * SECONDS_PER_MINUTE ?>;
 const SHOW_EMPTY_STATE = <?= $showEmptyState ? 'true' : 'false' ?>;
 const IS_SINGLE_SENSOR_VIEW = <?= $isSingleSensorView ? 'true' : 'false' ?>;
 </script>

@@ -31,7 +31,6 @@ defined('BATTERY_MIDDLE_PERCENT') || define('BATTERY_MIDDLE_PERCENT', 50);
 // ===================== CONSTANTS =====================
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_DAY = 86400;
-const MILLISECONDS_PER_SECOND = 1000;
 const TEMPERATURE_MIN = -100;
 const TEMPERATURE_MAX = 200;
 // Temperature: optional minus, digits, optionally a decimal point or comma and more digits (e.g. -1,5).
