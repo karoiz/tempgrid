@@ -201,13 +201,15 @@ python3 tools/list_devices.py --config config.local.json
 ```
 
 The tool uses the cloud REST API with the keys from the config. For every
-device of the project it prints the device id, all data point codes with
-their current values, scales and the time of the last report, marks codes
-that look like temperatures, and ends with a ready `"sensors": [...]` block
-(names derived from the device names - check them). The names are given
-without `name_prefix` and are short enough to stay within 40 characters with
-it; devices with the same name get `-2`, `-3`, ... appended. `--json` also
-prints the raw device list.
+device of the project it prints the device id, the time of its last report,
+all data point codes with their current values and scales, marks codes that
+look like temperatures, and ends with a ready `"sensors": [...]` block
+(names derived from the device names - check them). The codes are the
+standard ones (e.g. `va_temperature`), the same that the Message Service
+sends to the collector. The names are given without `name_prefix` and are
+short enough to stay within 40 characters with it; devices with the same
+name get `-2`, `-3`, ... appended. `--json` also prints the raw device list,
+with local keys, IP addresses, location and account ids replaced by `***`.
 
 Alternatively run the collector with `-v --dry-run` and read the
 `unknown device ...` and `reading ...` lines.
@@ -451,6 +453,7 @@ service first (see *Command line*).
 | `queue full (1000 samples, portal unreachable)` | the portal has not answered for a long time; new samples are dropped until the queue empties, then `queue accepts samples again, N dropped ...` |
 | `tools/list_devices.py`: `Tuya error 1106` (permission deny) | wrong region, or the app account is not linked to the project |
 | `tools/list_devices.py`: `Tuya error 1004` (sign invalid) | wrong `access_id` / `access_secret` |
+| `tools/list_devices.py`: `Tuya error 28841002` (IoT Core service subscription has expired) | the free IoT Core trial has run out (it lasts a few months); extend it in *Cloud -> Cloud Services -> IoT Core -> View Details -> Extend Trial Period*. Until then the collector gets `login refused, HTTP 403` |
 | `thread '...' stopped unexpectedly - exiting` | an unexpected error, its traceback is just above in the log; procd / systemd starts the collector again |
 
 ## License

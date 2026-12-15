@@ -6,10 +6,14 @@ block for the collector config.
 
 Uses the Tuya cloud REST API with the project keys from the collector
 config ('tuya' section). For every device linked to the project it prints
-its id, its data point codes with the current values, the Tuya scale of
-numeric values and the time of the last report. Codes that look like
+its id, the time of its last report, its data point codes with the current
+values and the Tuya scale of numeric values. Codes that look like
 temperatures are marked; they and the battery codes go into the suggested
 'sensors' block.
+
+The codes are the standard ones (e.g. va_temperature), the same that the
+Message Service sends to the collector. The newer "shadow" API names the
+same data points differently (e.g. temp_current), so it is not used.
 
 Needs only the Python standard library, so it runs on a PC as well as on
 the machine with the collector.
@@ -64,6 +68,11 @@ SENSOR_NAME_MAX_LENGTH = 40
 DEFAULT_SENSOR_NAME = "sensor"
 # Two devices with the same name get "-2", "-3", ... appended.
 FIRST_DUPLICATE_NUMBER = 2
+
+# Fields of the raw device list hidden in the --json output: local keys,
+# public IP address, location and account identifiers.
+SENSITIVE_DEVICE_FIELDS = ("local_key", "ip", "lat", "lon", "uid", "owner_id")
+HIDDEN_VALUE = "***"
 
 # Letters that Unicode normalization (NFKD) does not split into a base letter
 # and a diacritic, so they need an explicit ASCII replacement.
@@ -159,21 +168,17 @@ class TuyaCloud:
                 return devices
             last_row_key = result.get("last_row_key", "")
 
-    def properties(self, device_id):
-        """{code: (value, time in ms or None)}; the shadow API also gives the
-        time of the last report, the older status API does not."""
-        try:
-            result = self.get(f"/v2.0/cloud/thing/{device_id}/shadow/properties")
-            properties = {}
-            for item in result.get("properties", []):
-                properties[item["code"]] = (item.get("value"), item.get("time"))
-            return properties
-        except TuyaError:
-            result = self.get(f"/v1.0/devices/{device_id}/status")
-            properties = {}
-            for item in result:
-                properties[item["code"]] = (item.get("value"), None)
-            return properties
+    def status(self, device):
+        """{code: value} with the standard codes: from the device list when
+        it carries them, otherwise from the device status API."""
+        items = device.get("status")
+        if not isinstance(items, list):
+            items = self.get(f"/v1.0/devices/{device['id']}/status")
+        values = {}
+        for item in items:
+            if isinstance(item, dict) and "code" in item:
+                values[item["code"]] = item.get("value")
+        return values
 
     def scales(self, device_id):
         """{code: scale}: the real value = raw value / 10^scale."""
@@ -198,7 +203,8 @@ def parse_arguments():
     parser.add_argument("-c", "--config", required=True,
                         help="collector config file with the 'tuya' section")
     parser.add_argument("--json", action="store_true",
-                        help="also print the raw device data as JSON")
+                        help="also print the raw device data as JSON (local keys, IP addresses, "
+                             "location and account ids hidden)")
     return parser.parse_args()
 
 
@@ -247,9 +253,9 @@ def is_temperature_code(code, value):
     return has_temperature_word and not has_excluded_word
 
 
-def battery_code_of(properties):
+def battery_code_of(values):
     for code in BATTERY_PERCENT_CODES:
-        if code in properties and is_number(properties[code][0]):
+        if code in values and is_number(values[code]):
             return code
     return None
 
@@ -309,10 +315,24 @@ def make_names_unique(entries, max_length):
         entry["name"] = name
 
 
-def format_report_time(time_ms):
-    if not time_ms:
-        return ""
-    return time.strftime(" (%Y-%m-%d %H:%M)", time.localtime(time_ms / MILLISECONDS_PER_SECOND))
+def format_report_time(unix_time):
+    """Local time of a Unix time in seconds, or '?' when there is none."""
+    if not is_number(unix_time) or unix_time <= 0:
+        return "?"
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(unix_time))
+
+
+def without_sensitive_fields(devices):
+    """A copy of the device list with local keys, IP addresses, location
+    and account identifiers hidden, safe to paste somewhere."""
+    safe_devices = []
+    for device in devices:
+        safe_device = dict(device)
+        for field in SENSITIVE_DEVICE_FIELDS:
+            if field in safe_device:
+                safe_device[field] = HIDDEN_VALUE
+        safe_devices.append(safe_device)
+    return safe_devices
 
 
 def describe_device(cloud, device, max_name_length):
@@ -323,16 +343,17 @@ def describe_device(cloud, device, max_name_length):
     print("=" * 78)
     print(f"{device_name}  [{device.get('product_name', '')}]  {online}")
     print(f"  device_id: {device_id}")
+    print(f"  last report: {format_report_time(device.get('update_time'))}")
 
     try:
-        properties = cloud.properties(device_id)
+        values = cloud.status(device)
         scales = cloud.scales(device_id)
     except (TuyaError, urllib.error.URLError, OSError, ValueError) as error:
         print(f"  (cannot read the device: {error})")
         return []
 
     temperature_codes = []
-    for code, (value, time_ms) in sorted(properties.items()):
+    for code, value in sorted(values.items()):
         scale = scales.get(code)
         real_value = ""
         if is_number(value) and scale:
@@ -342,9 +363,9 @@ def describe_device(cloud, device, max_name_length):
         if is_temperature_code(code, value):
             temperature_codes.append(code)
             mark = "  <-- temperature?"
-        print(f"    {code:<32} {value!r}{real_value}{scale_text}{format_report_time(time_ms)}{mark}")
+        print(f"    {code:<32} {value!r}{real_value}{scale_text}{mark}")
 
-    battery_code = battery_code_of(properties)
+    battery_code = battery_code_of(values)
     entries = []
     is_only_temperature = len(temperature_codes) == 1
     for code in temperature_codes:
@@ -394,7 +415,7 @@ def main():
         return
 
     if arguments.json:
-        print(json.dumps(devices, ensure_ascii=False, indent=2))
+        print(json.dumps(without_sensitive_fields(devices), ensure_ascii=False, indent=2))
 
     entries = []
     for device in devices:
