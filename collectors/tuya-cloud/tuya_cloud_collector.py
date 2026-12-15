@@ -169,6 +169,10 @@ PORTAL_INTEGER_SETTINGS = {"attempts"}
 
 RECONNECT_DELAY_MIN_S = 5
 RECONNECT_DELAY_MAX_S = 300
+# Limit of one blocking network step: connecting, the TLS and WebSocket
+# handshake, sending. Without it a connection whose packets are silently
+# dropped waits for the system's own timeout (about 2 minutes) or forever.
+# Reading waits for data separately, so a quiet connection is not affected.
 CONNECT_TIMEOUT_S = 15
 PING_INTERVAL_S = 30
 PING_TIMEOUT_S = 10
@@ -774,6 +778,8 @@ class CloudListener(threading.Thread):
         self.reconnect_delay = RECONNECT_DELAY_MIN_S
 
     def run(self):
+        # WebSocketApp has no timeout setting of its own; it uses this default.
+        websocket.setdefaulttimeout(CONNECT_TIMEOUT_S)
         while True:
             connection = websocket.WebSocketApp(
                 message_service_topic_url(self.tuya),
