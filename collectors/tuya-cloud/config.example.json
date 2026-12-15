@@ -1,0 +1,31 @@
+{
+  "portal": {
+    "url": "https://your-domain/",
+    "api_key": "API_KEY",
+    "timeout_s": 15,
+    "attempts": 3,
+    "retry_delay_s": 5,
+    "max_queue_delay_s": 60
+  },
+  "tuya": {
+    "region": "eu",
+    "access_id": "ACCESS_ID",
+    "access_secret": "ACCESS_SECRET",
+    "environment": "event",
+    "max_reading_age_s": 120
+  },
+  "name_prefix": "home-",
+  "sensors": [
+    {
+      "name": "garage",
+      "device_id": "bfxxxxxxxxxxxxxxxxxxxx",
+      "temperature_code": "va_temperature",
+      "scale": 1,
+      "battery_code": "battery_percentage"
+    },
+    {
+      "name": "cellar",
+      "device_id": "bfyyyyyyyyyyyyyyyyyyyy"
+    }
+  ]
+}

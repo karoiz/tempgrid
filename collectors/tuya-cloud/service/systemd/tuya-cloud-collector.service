@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
+# SPDX-License-Identifier: AGPL-3.0-only
+# systemd unit for the TempGrid Tuya cloud collector (Linux, Raspberry Pi OS).
+# Installed by install/install-linux.sh. Logs: journalctl -u tuya-cloud-collector -f
+
+[Unit]
+Description=TempGrid collector - Tuya cloud (Message Service)
+Documentation=file:///opt/tempgrid/tuya-cloud/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tempgrid
+Group=tempgrid
+ExecStart=/opt/tempgrid/tuya-cloud/venv/bin/python -u /opt/tempgrid/tuya-cloud/tuya_cloud_collector.py --config /etc/tempgrid/tuya-cloud.json
+Restart=always
+RestartSec=30
+
+# Hardening - the collector only needs outgoing network access.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
