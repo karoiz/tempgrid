@@ -88,7 +88,7 @@ not been tested yet.
 | `service/systemd/tuya-local-collector.service` | systemd unit |
 | `install/install-openwrt.sh` | installer for OpenWrt |
 | `install/install-linux.sh` | installer for Debian / Ubuntu / Raspberry Pi OS |
-| `docs/DESIGN.md` | design decisions, integration contract, observed device behaviour |
+| `docs/DESIGN.md` | design decisions, observed device behaviour, resource usage |
 
 ## Configuration
 
@@ -360,7 +360,7 @@ tuya_local_collector.py [-c FILE] [-v] [--dry-run] [--check] [--version]
 
 **Stop the service before running `--check` or `--dry-run`** - Tuya devices
 accept very few local connections, and a second client breaks the first one's
-connection (see section 5 of [docs/DESIGN.md](docs/DESIGN.md)).
+connection (see *Observed device behaviour* in [docs/DESIGN.md](docs/DESIGN.md)).
 
 ### Logs
 
