@@ -418,7 +418,6 @@ with `-v` and wait for the line `sent    test-tuya-local ... OK`; this checks
 | `connected`, then nothing for minutes | normal: sensors transmit about every 5 min and only fresh pushes are forwarded. Use `-v` to see readings. |
 | `unknown sensor cid=...` | add the cid to `sensors` |
 | a station stops answering locally **and** in the cloud, ping still works | the station's Wi-Fi module hung (seen after many concurrent / repeated connection attempts). Stop all clients and wait 10-15 min; if it does not recover, power-cycle it, or force a Wi-Fi reconnect from an OpenWrt AP: `ubus call hostapd.<iface> del_client '{"addr":"<mac>","reason":1,"deauth":true,"ban_time":120000}'` |
-| `WARN: Unable to import requests library` | harmless - only needed for Tuya cloud functions |
 | `FAILED ... HTTP 301 - the portal redirects` | `portal.url` is not the portal's exact address, e.g. `http://` instead of `https://`, `www.` added or missing, or a missing trailing `/`. Redirects are not followed and the sample is not retried |
 | `FAILED ... HTTP 403 'ERR k'` | `portal.api_key` differs from the portal's `API_KEY` |
 | `FAILED ... HTTP 400 'ERR t'` | the value is outside -100 to 200 degC - check `scale` and `temperature_dp` |

@@ -33,7 +33,9 @@ Usage:
   tuya_local_collector.py --dry-run -v           print readings, send nothing
 """
 import argparse
+import contextlib
 import dataclasses
+import io
 import json
 import os
 import queue
@@ -45,10 +47,32 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-try:
-    import tinytuya
-except ImportError:
-    tinytuya = None
+# tinytuya prints a warning to stdout at import when the 'requests' library
+# is missing. requests serves only tinytuya's cloud functions, which this
+# collector does not use, and it is deliberately not installed - so that
+# warning would only fill the log at every start. Any other output of the
+# import is passed on.
+TINYTUYA_REQUESTS_WARNING_MARKERS = ("requests", "tinytuya/issues/377")
+
+
+def import_tinytuya():
+    """Imports tinytuya without its harmless warning about 'requests'.
+    Returns the module, or None when it is not installed."""
+    import_output = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(import_output):
+            import tinytuya as tinytuya_module
+    except ImportError:
+        tinytuya_module = None
+
+    for line in import_output.getvalue().splitlines():
+        is_requests_warning = any(marker in line for marker in TINYTUYA_REQUESTS_WARNING_MARKERS)
+        if not is_requests_warning:
+            print(line, file=sys.stderr)
+    return tinytuya_module
+
+
+tinytuya = import_tinytuya()
 
 # No version number before 1.0.0 (development, the protocol may still change).
 VERSION = "dev"
