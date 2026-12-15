@@ -201,15 +201,15 @@ python3 tools/list_devices.py --config config.local.json
 ```
 
 The tool uses the cloud REST API with the keys from the config. For every
-device of the project it prints the device id, the time of its last report,
-all data point codes with their current values and scales, marks codes that
-look like temperatures, and ends with a ready `"sensors": [...]` block
+device of the project it prints the device id, all data point codes with
+their current values and scales, marks codes that look like temperatures, and ends with a ready `"sensors": [...]` block
 (names derived from the device names - check them). The codes are the
 standard ones (e.g. `va_temperature`), the same that the Message Service
 sends to the collector. The names are given without `name_prefix` and are
 short enough to stay within 40 characters with it; devices with the same
-name get `-2`, `-3`, ... appended. `--json` also prints the raw device list,
-with local keys, IP addresses, location and account ids replaced by `***`.
+name get `-2`, `-3`, ... appended. `--json` also prints the raw device list
+as the cloud returns it, including the devices' local keys and location -
+do not paste it anywhere public.
 
 Alternatively run the collector with `-v --dry-run` and read the
 `unknown device ...` and `reading ...` lines.
@@ -301,7 +301,7 @@ sudo -u tempgrid python3 /opt/tempgrid/tuya-cloud/tools/list_devices.py \
 sudo -u tempgrid /opt/tempgrid/tuya-cloud/venv/bin/python \
     /opt/tempgrid/tuya-cloud/tuya_cloud_collector.py --config /etc/tempgrid/tuya-cloud.json --check
 sudo systemctl start tuya-cloud-collector
-journalctl -u tuya-cloud-collector -f      # Ctrl+C when connected
+sudo journalctl -u tuya-cloud-collector -f      # Ctrl+C when connected
 sudo systemctl enable tuya-cloud-collector # start automatically at boot
 ```
 

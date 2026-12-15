@@ -205,7 +205,7 @@ sudo -u tempgrid /opt/tempgrid/usb-serial/usb_serial_collector.sh \
     --config /etc/tempgrid/usb-serial.conf --once              # sends one sample
 sudo systemctl start usb-serial-collector
 sudo systemctl enable usb-serial-collector  # start automatically at boot
-journalctl -u usb-serial-collector -f       # logs
+sudo journalctl -u usb-serial-collector -f       # logs
 ```
 
 ### Manual installation

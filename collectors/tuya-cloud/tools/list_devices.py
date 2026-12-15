@@ -6,8 +6,8 @@ block for the collector config.
 
 Uses the Tuya cloud REST API with the project keys from the collector
 config ('tuya' section). For every device linked to the project it prints
-its id, the time of its last report, its data point codes with the current
-values and the Tuya scale of numeric values. Codes that look like
+its id, its data point codes with the current values and the Tuya scale
+of numeric values. Codes that look like
 temperatures are marked; they and the battery codes go into the suggested
 'sensors' block.
 
@@ -68,11 +68,6 @@ SENSOR_NAME_MAX_LENGTH = 40
 DEFAULT_SENSOR_NAME = "sensor"
 # Two devices with the same name get "-2", "-3", ... appended.
 FIRST_DUPLICATE_NUMBER = 2
-
-# Fields of the raw device list hidden in the --json output: local keys,
-# public IP address, location and account identifiers.
-SENSITIVE_DEVICE_FIELDS = ("local_key", "ip", "lat", "lon", "uid", "owner_id")
-HIDDEN_VALUE = "***"
 
 # Letters that Unicode normalization (NFKD) does not split into a base letter
 # and a diacritic, so they need an explicit ASCII replacement.
@@ -203,8 +198,7 @@ def parse_arguments():
     parser.add_argument("-c", "--config", required=True,
                         help="collector config file with the 'tuya' section")
     parser.add_argument("--json", action="store_true",
-                        help="also print the raw device data as JSON (local keys, IP addresses, "
-                             "location and account ids hidden)")
+                        help="also print the raw device data as JSON (with the devices' local keys)")
     return parser.parse_args()
 
 
@@ -315,26 +309,6 @@ def make_names_unique(entries, max_length):
         entry["name"] = name
 
 
-def format_report_time(unix_time):
-    """Local time of a Unix time in seconds, or '?' when there is none."""
-    if not is_number(unix_time) or unix_time <= 0:
-        return "?"
-    return time.strftime("%Y-%m-%d %H:%M", time.localtime(unix_time))
-
-
-def without_sensitive_fields(devices):
-    """A copy of the device list with local keys, IP addresses, location
-    and account identifiers hidden, safe to paste somewhere."""
-    safe_devices = []
-    for device in devices:
-        safe_device = dict(device)
-        for field in SENSITIVE_DEVICE_FIELDS:
-            if field in safe_device:
-                safe_device[field] = HIDDEN_VALUE
-        safe_devices.append(safe_device)
-    return safe_devices
-
-
 def describe_device(cloud, device, max_name_length):
     """Prints one device and returns its suggested 'sensors' entries."""
     device_id = device["id"]
@@ -343,7 +317,6 @@ def describe_device(cloud, device, max_name_length):
     print("=" * 78)
     print(f"{device_name}  [{device.get('product_name', '')}]  {online}")
     print(f"  device_id: {device_id}")
-    print(f"  last report: {format_report_time(device.get('update_time'))}")
 
     try:
         values = cloud.status(device)
@@ -415,7 +388,7 @@ def main():
         return
 
     if arguments.json:
-        print(json.dumps(without_sensitive_fields(devices), ensure_ascii=False, indent=2))
+        print(json.dumps(devices, ensure_ascii=False, indent=2))
 
     entries = []
     for device in devices:

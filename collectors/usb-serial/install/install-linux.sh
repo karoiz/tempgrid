@@ -99,7 +99,7 @@ if [ "$WAS_RUNNING" = "1" ]
 then
 	systemctl restart "$SERVICE_NAME"
 	echo
-	echo "Updated and restarted. Autostart was not changed. Logs: journalctl -u $SERVICE_NAME -f"
+	echo "Updated and restarted. Autostart was not changed. Logs: sudo journalctl -u $SERVICE_NAME -f"
 else
 	echo
 	echo "Installed, NOT started, autostart OFF. Next steps:"

@@ -71,7 +71,7 @@ for the admin.>
 
 As a procd (OpenWrt) or systemd (Linux) service - see the installation
 sections above. Logs: `logread -e <script name>` (OpenWrt),
-`journalctl -u <name>-collector -f` (Linux). Log lines carry no time of
+`sudo journalctl -u <name>-collector -f` (Linux). Log lines carry no time of
 their own: `logread` and `journalctl` add it.
 
 | Option | Meaning |

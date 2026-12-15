@@ -289,7 +289,7 @@ sudo nano /etc/tempgrid/tuya-local.json
 sudo -u tempgrid /opt/tempgrid/tuya-local/venv/bin/python \
     /opt/tempgrid/tuya-local/tuya_local_collector.py --config /etc/tempgrid/tuya-local.json --check
 sudo systemctl start tuya-local-collector
-journalctl -u tuya-local-collector -f      # Ctrl+C when the station is connected
+sudo journalctl -u tuya-local-collector -f      # Ctrl+C when the station is connected
 sudo systemctl enable tuya-local-collector # start automatically at boot
 ```
 

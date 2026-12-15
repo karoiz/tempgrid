@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
 # SPDX-License-Identifier: AGPL-3.0-only
 # systemd unit for the TempGrid USB serial collector (Debian, Raspberry Pi OS).
-# Installed by install/install-linux.sh. Logs: journalctl -u usb-serial-collector -f
+# Installed by install/install-linux.sh. Logs: sudo journalctl -u usb-serial-collector -f
 
 [Unit]
 Description=TempGrid collector - USB serial temperature sensors

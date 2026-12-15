@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Karol Dudek <karoiz@sli.pl>
 # SPDX-License-Identifier: AGPL-3.0-only
 # systemd unit for the TempGrid Tuya local collector (Linux, Raspberry Pi OS).
-# Installed by install/install-linux.sh. Logs: journalctl -u tuya-local-collector -f
+# Installed by install/install-linux.sh. Logs: sudo journalctl -u tuya-local-collector -f
 
 [Unit]
 Description=TempGrid collector - Tuya gateways (local LAN API)
@@ -14,6 +14,8 @@ Type=simple
 User=tempgrid
 Group=tempgrid
 ExecStart=/opt/tempgrid/tuya-local/venv/bin/python -u /opt/tempgrid/tuya-local/tuya_local_collector.py --config /etc/tempgrid/tuya-local.json
+# Log lines are tagged with the script name, as on OpenWrt, not with 'python'.
+SyslogIdentifier=tuya_local_collector.py
 Restart=always
 RestartSec=30
 
