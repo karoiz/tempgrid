@@ -181,6 +181,7 @@ cp service/openwrt/usb-serial-collector /etc/init.d/ && chmod 755 /etc/init.d/us
 rm /etc/init.d/usb-serial-collector
 rm -r /opt/tempgrid/usb-serial /etc/tempgrid/usb-serial.conf
 sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf   # only if no other TempGrid collector is installed
+rmdir /opt/tempgrid /etc/tempgrid 2>/dev/null   # removes them only when empty
 ```
 
 ## Installation - Linux (systemd)
@@ -234,6 +235,7 @@ sudo rm /etc/systemd/system/usb-serial-collector.service
 sudo systemctl daemon-reload
 sudo rm -r /opt/tempgrid/usb-serial /etc/tempgrid/usb-serial.conf
 sudo userdel tempgrid      # only if no other TempGrid collector uses it
+sudo rmdir /opt/tempgrid /etc/tempgrid 2>/dev/null   # removes them only when empty
 ```
 
 ## Running

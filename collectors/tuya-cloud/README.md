@@ -284,6 +284,7 @@ rm /etc/init.d/tuya-cloud-collector
 rm -r /opt/tempgrid/tuya-cloud /etc/tempgrid/tuya-cloud.json
 pip3 uninstall websocket-client          # only if pip is installed and nothing else uses it
 sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf   # only if no other TempGrid collector is installed
+rmdir /opt/tempgrid /etc/tempgrid 2>/dev/null   # removes them only when empty
 ```
 
 ## Installation - Linux (systemd)
@@ -350,6 +351,7 @@ sudo rm /etc/systemd/system/tuya-cloud-collector.service
 sudo systemctl daemon-reload
 sudo rm -r /opt/tempgrid/tuya-cloud /etc/tempgrid/tuya-cloud.json
 sudo userdel tempgrid      # only if no other TempGrid collector uses it
+sudo rmdir /opt/tempgrid /etc/tempgrid 2>/dev/null   # removes them only when empty
 ```
 
 ## Running

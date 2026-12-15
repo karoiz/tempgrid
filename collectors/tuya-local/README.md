@@ -266,6 +266,7 @@ apk del python3-pip                      # optional: frees ~7 MB
 rm /etc/init.d/tuya-local-collector
 rm -r /opt/tempgrid/tuya-local /etc/tempgrid/tuya-local.json
 sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf   # only if no other TempGrid collector is installed
+rmdir /opt/tempgrid /etc/tempgrid 2>/dev/null   # removes them only when empty
 ```
 
 ## Installation - Linux (systemd)
@@ -338,6 +339,7 @@ sudo rm /etc/systemd/system/tuya-local-collector.service
 sudo systemctl daemon-reload
 sudo rm -r /opt/tempgrid/tuya-local /etc/tempgrid/tuya-local.json
 sudo userdel tempgrid      # only if no other TempGrid collector uses it
+sudo rmdir /opt/tempgrid /etc/tempgrid 2>/dev/null   # removes them only when empty
 ```
 
 ## Running
