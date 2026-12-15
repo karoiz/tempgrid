@@ -23,6 +23,23 @@ thermometers, are **not supported**: they wake up, send a measurement to the
 Tuya cloud and sleep again, so there is no local connection to keep. Use the
 `tuya-cloud` collector for them.
 
+## Data source
+
+Each sensor transmits about every 5 minutes; the gateway then pushes a
+message with the sensor's `cid` and its data points (DPs) to every connected
+local client. Weather station gateways use these data points:
+
+| DP | Value | Sent to the portal as |
+|---|---|---|
+| 1 | temperature, integer in 0.1 degC (`215` = 21.5 degC) | `t` |
+| 4 | battery level in percent, sent mostly when it changes | `b` |
+| others (e.g. 2 = humidity) | - | not sent |
+
+Temperature and battery level arrive in separate messages, so a battery level
+goes to the portal in a request of its own. The values the gateway reports
+right after a connection is made are cached ones and are never sent (see
+[docs/DESIGN.md](docs/DESIGN.md)).
+
 ## Features
 
 - Persistent local connection to one or **many gateways** at once.
@@ -33,15 +50,17 @@ Tuya cloud and sleep again, so there is no local connection to keep. Use the
 - **Every reading is forwarded immediately**; nothing is cached or re-sent,
   so a sensor that stops transmitting is visible on the portal right away.
 - Sending runs in a separate thread - a slow portal never blocks reading.
-- Retries per the portal protocol; late samples are dropped instead of being
-  stored with a wrong timestamp.
+- One GET request per sample; at most 3 attempts on a timeout, no response
+  or HTTP 5xx; no retry and no redirect following after 3xx or 4xx (see the
+  [protocol](../../docs/protocol.md)). Late samples are dropped instead of
+  being stored with a wrong timestamp.
 - Reconnects with growing back-off (30 s ... 300 s).
 - Small footprint: runs on an OpenWrt router (Python + tinytuya take about 10 MB of flash).
 - Diagnostic modes: `--check`, `--dry-run`, `-v`.
 - Watchdog: if an internal thread stops on an unexpected error, the process
   exits, so that procd / systemd starts it again.
 
-## Requirements
+## Platform and requirements
 
 - Python 3.13 or newer (OpenWrt 25.x; Debian 13, Raspberry Pi OS based on
   Debian 13, Ubuntu 25.04 or newer) with `tinytuya` and an AES-GCM library
@@ -65,7 +84,6 @@ not been tested yet.
 | `config.example.json` | configuration template |
 | `requirements.txt` | Python dependencies (Linux / Raspberry Pi) |
 | `tools/list_sensors.py` | PC tool: lists the sensors of a gateway (cid, values, Tuya names), prints a `sensors` block |
-| `tools/log_interval_stats.py` | per-sensor reporting-interval statistics from a verbose log |
 | `service/openwrt/tuya-local-collector` | procd init script |
 | `service/systemd/tuya-local-collector.service` | systemd unit |
 | `install/install-openwrt.sh` | installer for OpenWrt |
@@ -108,10 +126,10 @@ The collector looks for its config in this order: `--config FILE`,
 
 | Key | Default | Meaning |
 |---|---|---|
-| `portal.url` | required | portal address; samples are sent as `GET url?k=API_KEY&s=NAME&t=TEMP` or `...&b=BATTERY` |
-| `portal.api_key` | required | the portal's `API_KEY` (at least 8 letters and digits); until the placeholder is replaced the collector does not start |
+| `portal.url` | required | the portal's exact address with `https://` and the trailing `/`, without `?`; samples are sent as `GET url?k=API_KEY&s=NAME&t=TEMP` or `...&b=BATTERY`. `http://` works, but logs a warning: the key would travel in clear text |
+| `portal.api_key` | required | the portal's `API_KEY` (letters and digits); until the placeholder is replaced the collector does not start |
 | `portal.timeout_s` | 15 | HTTP timeout per request |
-| `portal.attempts` | 3 | attempts per sample, the first one included; another attempt follows only a timeout, network error or HTTP 5xx |
+| `portal.attempts` | 3 | attempts per sample, the first one included (1 to 3); another attempt follows only a timeout, network error or HTTP 5xx |
 | `portal.retry_delay_s` | 5 | pause between attempts |
 | `portal.max_queue_delay_s` | 60 | samples waiting longer than this are dropped (portal timestamps on arrival) |
 | `name_prefix` | `""` | prepended to every sensor name; can be overridden per gateway |
@@ -327,7 +345,12 @@ sudo rm -r /opt/tempgrid/tuya-local /etc/tempgrid/tuya-local.json
 sudo userdel tempgrid
 ```
 
-## Command line
+## Running
+
+As a procd (OpenWrt) or systemd (Linux) service - see the installation
+sections above. One process serves all gateways from the config.
+
+### Command line
 
 ```
 tuya_local_collector.py [-c FILE] [-v] [--dry-run] [--check] [--version]
@@ -344,7 +367,7 @@ tuya_local_collector.py [-c FILE] [-v] [--dry-run] [--check] [--version]
 accept very few local connections, and a second client breaks the first one's
 connection (see section 5 of [docs/DESIGN.md](docs/DESIGN.md)).
 
-## Logs
+### Logs
 
 ```
 2026-12-04 14:00:00 start (dev): config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal https://your-domain/
@@ -361,8 +384,25 @@ normal. `OK skipped` means the portal accepted the request but did not store
 the temperature, because the sensor already has a sample from the last
 `MIN_INTERVAL_MINUTES` (9 min by default).
 
-Interval statistics from a verbose log:
-`python3 tools/log_interval_stats.py collector.log`.
+## Rejected readings
+
+- data point values that are not numbers (e.g. a switch state);
+- messages without the temperature or battery data point (e.g. humidity only);
+- readings of sensors that are not listed in `sensors` (logged once per cid);
+- single malformed messages from the gateway (tinytuya "Invalid JSON").
+
+A battery level outside 0-100 is not rejected but limited to that range.
+
+## Testing
+
+```sh
+tuya_local_collector.py --config FILE --check           # every gateway answers
+tuya_local_collector.py --config FILE --dry-run -v      # readings arrive, nothing is sent
+```
+
+Then map one `cid` to a test name (e.g. `test-tuya-local`), run the collector
+with `-v` and wait for the line `sent    test-tuya-local ... OK`; this checks
+`portal.url`, the key and HTTPS. Stop the service first (see *Command line*).
 
 ## Troubleshooting
 
@@ -370,6 +410,7 @@ Interval statistics from a verbose log:
 |---|---|
 | `Configuration error: 'portal.api_key' is required` | enter the portal's `API_KEY` in the config |
 | `Configuration error: ... invalid portal name` | use lowercase letters, digits and single hyphens only (prefix included) |
+| `warning: portal.url uses http://` | the key travels in clear text - use `https://` |
 | `connected`, then nothing for minutes | normal: sensors transmit about every 5 min and only fresh pushes are forwarded. Use `-v` to see readings. |
 | `unknown sensor cid=...` | add the cid to `sensors` |
 | a station stops answering locally **and** in the cloud, ping still works | the station's Wi-Fi module hung (seen after many concurrent / repeated connection attempts). Stop all clients and wait 10-15 min; if it does not recover, power-cycle it, or force a Wi-Fi reconnect from an OpenWrt AP: `ubus call hostapd.<iface> del_client '{"addr":"<mac>","reason":1,"deauth":true,"ban_time":120000}'` |
@@ -378,19 +419,11 @@ Interval statistics from a verbose log:
 | `FAILED ... HTTP 403 'ERR k'` | `portal.api_key` differs from the portal's `API_KEY` |
 | `FAILED ... HTTP 400 'ERR t'` | the value is outside -100 to 200 degC - check `scale` and `temperature_dp` |
 | `FAILED ... HTTP 400 'ERR b'` | the battery level is not a whole number 0-100 - check `battery_dp` |
+| `FAILED ... HTTP 400 'ERR missing'` | the request lacked `k`, `s` or a value - a bug in the collector |
+| `FAILED ... HTTP 500 'ERR config'` or `'ERR db'` | a problem on the portal, reported after 3 attempts; the portal owner has to fix it |
 | `FAILED ... HTTP 503 'ERR setup'` | the portal is not installed yet, or its database is from another portal version; the portal owner has to install it |
-| `FAILED ... no connection` | portal unreachable; samples older than `max_queue_delay_s` are dropped |
+| `FAILED ... no connection` | portal unreachable after 3 attempts; samples older than `max_queue_delay_s` are dropped |
 | `thread '...' stopped unexpectedly - exiting` | an unexpected error, its traceback is just above in the log; procd / systemd starts the collector again |
-
-## Portal protocol (summary)
-
-One sample per HTTP request: `GET <url>?k=<API_KEY>&s=<name>&t=<temp>`, or
-`...&b=<battery %>` for a battery level (details in
-[docs/protocol.md](../../docs/protocol.md)). The HTTP status decides: 2xx =
-accepted (`OK`, or `OK skipped` when the sensor already has a temperature
-sample from the last `MIN_INTERVAL_MINUTES`); 400 and 403 are not retried;
-timeouts and 5xx get further attempts, up to `attempts` in total. The portal stores its
-own arrival time, so samples are never sent late.
 
 ## License
 

@@ -160,7 +160,7 @@ about 10 400 readings, the first collector version with the same receive
 logic): the collector connected once and stayed connected for the whole
 period, without a single disconnect or reconnect.
 
-**Transmit intervals** (same run, computed with `tools/log_interval_stats.py`):
+**Transmit intervals** (same run, computed from the verbose log):
 
 | Sensor | Samples | Period [s] | Longest gap [min] | Missed frames | Extra | Dupes |
 |---|---|---|---|---|---|---|
@@ -246,10 +246,3 @@ battery clamping to 0-100, `battery_dp` (including `null`), portal name and
 key rules, 2xx/400/403/500/503 handling, `temperature_dp` / `scale`, and
 `--check` / `--dry-run` on a stubbed gateway that sends messages like the
 real station.
-
-## 8. Possible extensions
-
-- Humidity forwarding once the portal protocol has a field for it.
-- HTTPS certificate pinning or a client certificate for internet-facing portals.
-- Optional local buffering with explicit timestamps, if the portal ever
-  accepts a timestamp parameter.

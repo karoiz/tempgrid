@@ -29,6 +29,10 @@ https://your-domain/?k=API_KEY&s=sensor1&b=87
 
 The order of parameters does not matter; the documentation writes them as `k`, `s`, then the values.
 
+### Redirects
+
+Use the portal's exact address, with `https://` and the trailing `/`, and do not follow redirects. The portal does not answer a sample with a redirect, so a 3xx answer means a wrong address in the collector's configuration (e.g. `http://` instead of `https://`, `www.` added or missing, or a missing trailing `/`): log it and do not retry. Following the redirect would send the key on to another address; a redirected POST is even repeated by most clients as a GET without the form, which the portal answers with its HTML page and status 200 – the sample is lost without any error.
+
 JSON in the request body is not supported. The server reads parameters only from the URL or from the form, never from cookies.
 
 Parameter names follow one rule: short one-letter names (`k`, `s`, `t`, `b`) are for collectors sending samples, so that small devices send as little text as possible; longer, descriptive names (e.g. `history`, `latest`, `days`) are for reading data from the portal.
@@ -58,6 +62,7 @@ Additional rules:
 The client decides by the HTTP status code alone:
 
 - **2xx** – the sample was accepted (stored or skipped); do nothing.
+- **3xx** – wrong portal address (see "Redirects"); do not follow the redirect and do not retry.
 - **4xx** – the request is wrong (missing parameter, key, name or value); do not retry the same request.
 - **5xx**, no response or timeout – a temporary problem on the server side; retry later (see recommendations).
 
@@ -67,6 +72,7 @@ The body (`OK`, `ERR …`) only says what exactly happened; use it for logs and 
 | --- | --- | --- | --- |
 | 200 | `OK` | sample stored | nothing |
 | 200 | `OK skipped` | temperature dropped, less than `MIN_INTERVAL_MINUTES` (default 9 min) since this sensor's previous stored sample; a battery level sent with it is stored anyway | nothing, do not retry |
+| 3xx | — | the address in the collector's configuration is not the portal's exact address | fix the address, do not follow, do not retry |
 | 400 | `ERR missing` | `k` or `s` is missing, or both `t` and `b` are | fix the collector, do not retry |
 | 400 | `ERR s` | invalid sensor name `s` | fix the name, do not retry |
 | 400 | `ERR t` | `t` is not a number in the allowed format, or is outside −100 to 200 °C | skip the sample |
@@ -97,46 +103,63 @@ A sample cannot be corrected or deleted through the protocol. This is done manua
 
 ## Client examples
 
-To send the battery level as well, add `b` (e.g. `&b=87`) to any of these requests.
+Each example sends one sample with GET, does not follow redirects and treats only HTTP 2xx as success. To send the battery level as well, add `b` (e.g. `&b=87`). Retries (see recommendations) are left out to keep the examples short.
 
-Each example sends one sample and checks whether the HTTP status is 2xx (curl with `-f`, `uclient-fetch`, `wget` and `Invoke-RestMethod` fail on 4xx and 5xx by themselves).
-
-**curl (GET)**
-
-```bash
-curl -fsS "https://your-domain/?k=API_KEY&s=sensor1&t=21.5"
-```
-
-**curl (POST, form)**
-
-```bash
-curl -fsS -X POST https://your-domain/ \
-  --data-urlencode "k=API_KEY" --data-urlencode "s=sensor1" --data-urlencode "t=21.5"
-```
-
-**OpenWrt / BusyBox (sh)**
+**curl (Linux, macOS, Windows, OpenWrt)**
 
 ```sh
-uclient-fetch -q -T 15 -O - "https://your-domain/?k=API_KEY&s=sensor1&t=21.5"
+status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "https://your-domain/?k=API_KEY&s=sensor1&t=21.5")
+case $status in
+    2??)
+        echo "accepted"
+        ;;
+    *)
+        echo "not accepted: HTTP $status"
+        ;;
+esac
 ```
 
-Standard OpenWrt images already include HTTPS support (TLS library and CA certificates). If a minimal image lacks it: `apk add libustream-mbedtls ca-bundle`.
+curl follows redirects only when asked to (`-L`). `-w '%{http_code}'` prints the status code, so a 3xx is noticed as well (`-f` alone fails only on 4xx and 5xx).
+
+On OpenWrt install curl with `apk add curl`. Standard OpenWrt images already include the CA certificates needed for `https://`; if a minimal image lacks them: `apk add ca-bundle`.
 
 **Python 3 (standard library)**
 
 ```python
-import urllib.error, urllib.parse, urllib.request
+import urllib.error
+import urllib.parse
+import urllib.request
 
-def send(name, temp, key):
-    q = {"k": key, "s": name, "t": f"{temp:.2f}"}
-    url = "https://your-domain/?" + urllib.parse.urlencode(q)
+PORTAL_URL = "https://your-domain/"
+REQUEST_TIMEOUT_SECONDS = 15
+
+
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Turns a redirect into an HTTPError instead of following it."""
+
+    def redirect_request(self, request, response_file, code, message, headers, new_url):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirectHandler())
+
+
+def send_temperature(sensor_name, temperature_c, api_key):
+    """Returns True when the portal accepted the sample (HTTP 2xx)."""
+    parameters = {"k": api_key, "s": sensor_name, "t": f"{temperature_c:.2f}"}
+    url = PORTAL_URL + "?" + urllib.parse.urlencode(parameters)
     try:
-        with urllib.request.urlopen(url, timeout=15) as r:
-            return 200 <= r.status < 300
-    except urllib.error.HTTPError:   # 4xx or 5xx
+        with opener.open(url, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            return 200 <= response.status < 300
+    except urllib.error.HTTPError:
+        # HTTP 3xx, 4xx or 5xx
+        return False
+    except OSError:
+        # no connection, DNS error or timeout
         return False
 
-send("sensor1", 21.5, "API_KEY")
+
+send_temperature("sensor1", 21.5, "API_KEY")
 ```
 
 **ESP32 / ESP8266 (Arduino)**
@@ -148,7 +171,7 @@ send("sensor1", 21.5, "API_KEY")
 bool sendTemp(const char* name, float temp) {
   WiFiClientSecure client;
   client.setCACert(ROOT_CA_PEM);   // the root certificate of the portal's HTTPS certificate
-  HTTPClient http;
+  HTTPClient http;                 // does not follow redirects by default
   String url = String("https://your-domain/?k=API_KEY&s=") + name + "&t=" + String(temp, 2);
   http.begin(client, url);
   int code = http.GET();
@@ -163,8 +186,10 @@ bool sendTemp(const char* name, float temp) {
 **PowerShell (Windows)**
 
 ```powershell
-Invoke-RestMethod "https://your-domain/?k=API_KEY&s=sensor1&t=21.5"
+Invoke-RestMethod -MaximumRedirection 0 "https://your-domain/?k=API_KEY&s=sensor1&t=21.5"
 ```
+
+`Invoke-RestMethod` fails on 4xx and 5xx by itself; `-MaximumRedirection 0` turns a redirect into an error as well.
 
 ## Reading data
 
@@ -258,11 +283,12 @@ A page served over `https://` can only fetch from an `https://` address, so the 
 ## Recommendations for integrators
 
 - **Frequency:** send every 10 minutes per sensor. The server stores at most one sample per 9 minutes (default), so sending more often only produces `OK skipped`. Keep the interval slightly above the server's minimum, so that small timing differences do not make every other sample skipped.
-- **Retries:** on no response, timeout, HTTP 500 or HTTP 503, retry at most 3 times about 5 s apart. Do not retry after 400 or 403. Do not send backlogged samples after a longer outage, they would get the wrong time.
+- **Retries:** at most 3 attempts per sample, the first one included, about 5 s apart, and only after no response, a timeout or HTTP 5xx. Do not retry after 3xx or 4xx. Do not send backlogged samples after a longer outage, they would get the wrong time.
+- **Redirects:** do not follow them; a 3xx means a wrong portal address (see "Redirects").
 - **Timeout:** 10–15 s per request.
 - **Naming:** use stable, descriptive names, e.g. `garage`. When one portal collects sensors from several places, prefix the name with the place (`place-room`, e.g. `home-garage`). Each name must be unique across the whole system, because two sources with the same name write to one chart.
 - **One source per sensor:** do not send the same sensor from two systems at once.
-- **Rounding:** 1–2 decimal places are enough.
+- **Rounding:** 1–2 decimal places are enough; send at most 2.
 - **Visibility:** a sensor appears on the page and in `?latest=` only after its first temperature sample `t`; a battery level alone does not make it visible.
 - **Battery:** send `b` when the source reports it, as whole percent 0–100; sending it with every temperature sample is fine, only the latest value is kept.
 - **Bad readings:** drop values known to be wrong on the client side, e.g. 85 °C from a DS18B20 after reset. The median filter also hides single spikes.

@@ -21,24 +21,29 @@ SCRIPT_NAME=usb_serial_collector.sh
 CA_BUNDLE_FILE=/etc/ssl/certs/ca-certificates.crt
 SOURCE_DIR=$(cd "$(dirname "$0")/.." && pwd)
 
-if [ "$(id -u)" != "0" ]; then
+if [ "$(id -u)" != "0" ]
+then
 	echo "Run as root."
 	exit 1
 fi
 
 # Is the collector running now (i.e. this is an update)?
 WAS_RUNNING=0
-if [ -x "/etc/init.d/$SERVICE_NAME" ] && "/etc/init.d/$SERVICE_NAME" running >/dev/null 2>&1; then
+if [ -x "/etc/init.d/$SERVICE_NAME" ] && "/etc/init.d/$SERVICE_NAME" running >/dev/null 2>&1
+then
 	WAS_RUNNING=1
 fi
 
-if ! command -v apk >/dev/null 2>&1; then
+if ! command -v apk >/dev/null 2>&1
+then
 	echo "apk not found - OpenWrt 25.x or newer is required."
 	exit 1
 fi
 
-for required_tool in stty awk readlink; do
-	if ! command -v "$required_tool" >/dev/null 2>&1; then
+for required_tool in stty awk readlink
+do
+	if ! command -v "$required_tool" >/dev/null 2>&1
+	then
 		echo "'$required_tool' not found - it is part of the standard OpenWrt BusyBox."
 		exit 1
 	fi
@@ -47,13 +52,16 @@ done
 # curl sends the samples; ca-bundle holds the root certificates it needs
 # for an https:// portal address. Each one may be missing on its own.
 MISSING_PACKAGES=""
-if ! command -v curl >/dev/null 2>&1; then
+if ! command -v curl >/dev/null 2>&1
+then
 	MISSING_PACKAGES="$MISSING_PACKAGES curl"
 fi
-if [ ! -s "$CA_BUNDLE_FILE" ]; then
+if [ ! -s "$CA_BUNDLE_FILE" ]
+then
 	MISSING_PACKAGES="$MISSING_PACKAGES ca-bundle"
 fi
-if [ -n "$MISSING_PACKAGES" ]; then
+if [ -n "$MISSING_PACKAGES" ]
+then
 	echo "== installing$MISSING_PACKAGES"
 	apk update >/dev/null
 	apk add $MISSING_PACKAGES
@@ -67,14 +75,16 @@ cp "$SOURCE_DIR/README.md" "$INSTALL_DIR/" 2>/dev/null || true
 chmod 755 "$INSTALL_DIR/$SCRIPT_NAME"
 
 mkdir -p "$CONFIG_DIR"
-if [ ! -f "$CONFIG_FILE" ]; then
+if [ ! -f "$CONFIG_FILE" ]
+then
 	cp "$SOURCE_DIR/config.example.conf" "$CONFIG_FILE"
 	echo "== created $CONFIG_FILE from the example - EDIT IT before starting"
 fi
 chmod 600 "$CONFIG_FILE"
 
 # Keep the config across sysupgrade.
-if ! grep -q "^$CONFIG_DIR/" /etc/sysupgrade.conf 2>/dev/null; then
+if ! grep -q "^$CONFIG_DIR/" /etc/sysupgrade.conf 2>/dev/null
+then
 	echo "$CONFIG_DIR/" >> /etc/sysupgrade.conf
 fi
 
@@ -85,7 +95,8 @@ chmod 755 "/etc/init.d/$SERVICE_NAME"
 echo "== USB serial ports now:"
 "$INSTALL_DIR/$SCRIPT_NAME" --list-ports
 
-if [ "$WAS_RUNNING" = "1" ]; then
+if [ "$WAS_RUNNING" = "1" ]
+then
 	"/etc/init.d/$SERVICE_NAME" restart
 	echo
 	echo "Updated and restarted. Autostart was not changed. Logs: logread -e usb_serial_collector"

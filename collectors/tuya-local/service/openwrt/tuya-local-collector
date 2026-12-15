@@ -16,7 +16,8 @@ CONFIG=/etc/tempgrid/tuya-local.json
 # Extra arguments, e.g. "-v" to log every reading and every sent sample.
 EXTRA_ARGS=""
 
-start_service() {
+start_service()
+{
 	procd_open_instance
 	# Run the script itself (shebang), not "python3 script": procd tags the log
 	# lines with the program name, so they appear as tuya_local_collector.py

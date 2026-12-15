@@ -1,54 +1,106 @@
-# Collector: <name>
+# <name> - TempGrid collector for <source>
 
-<One sentence: where this collector gets temperatures (and battery levels, if the source has them) from.>
+<Two or three sentences: where the readings come from (temperatures, and
+battery levels if the source has them), on which machine the collector runs
+and how the readings reach the portal.>
+
+```
+ <source> --<link>--> <collector script> --HTTP--> TempGrid portal
+                      (<platform>)          k,s,t,b   (your-domain)
+```
 
 ## Data source
 
-<Device / service / bus the readings come from, and how they are obtained (polling, push, …).>
+<Device, service or bus the readings come from; whether the source pushes
+them or the collector polls it; how often; the units and how they are
+converted to degC and to whole percent 0-100.>
+
+## Features
+
+- <What the collector does, one point per line.>
+- Each sample is sent right after it is measured or received; nothing is
+  queued for later (the portal timestamps samples on arrival).
+- One GET request per sample (`k`, `s`, then the values); at most 3 attempts
+  on a timeout, no response or HTTP 5xx; no retry and no redirect following
+  after 3xx or 4xx (see the [protocol](../../docs/protocol.md)).
+- The key is never passed on the command line of a long-running process.
+- Diagnostic modes: <e.g. `--once`, `--dry-run`, `-v`>.
 
 ## Platform and requirements
 
-- Runs on: <ESP32 / Debian / OpenWrt / …>
-- Language: <C++ / Python / sh / …>
-- Dependencies: <libraries, packages>
+- Runs on: <OpenWrt 25.x or newer / Linux with systemd (Debian, Raspberry Pi OS) / ESP32 / ...>
+- Language: <Python 3.13 or newer / POSIX sh / C++ / ...>
+- Dependencies: <packages, libraries>
+- A TempGrid portal URL and its `API_KEY`.
 
-## Installation
+## Files
 
-<Steps to install or flash.>
+| Path | Purpose |
+| --- | --- |
+| `<collector script>` | the collector |
+| `config.example.<ext>` | configuration template |
+| `service/openwrt/<name>-collector` | procd init script |
+| `service/systemd/<name>-collector.service` | systemd unit |
+| `install/install-openwrt.sh` | installer for OpenWrt |
+| `install/install-linux.sh` | installer for Linux with systemd |
 
 ## Configuration
 
-Configuration file: `<config.local.…>` (git-ignored; copy from `<config.example.…>`).
+The collector looks for its config in this order: `--config FILE`,
+`/etc/tempgrid/<name>.<ext>`, `config.local.<ext>` next to the script
+(git-ignored; copy it from `config.example.<ext>`).
 
 | Setting | Meaning |
 | --- | --- |
-| portal URL | e.g. `https://your-domain/` |
-| key `k` | must match `API_KEY` on the portal |
-| sensor mapping | source identifier → sensor name `s` (see naming rules in [protocol](../../docs/protocol.md)) |
+| portal URL | the portal's exact address with `https://` and the trailing `/`, e.g. `https://your-domain/`; `http://` only with a warning in the log |
+| key `k` | the portal's `API_KEY`: letters and digits only |
+| sensor mapping | source identifier -> sensor name `s` (naming rules in the [protocol](../../docs/protocol.md)) |
 | interval | for polled sources: 10 min (slightly above the portal's minimum interval, 9 min by default); push sources forward every reading |
 
-## Sending samples
+## Installation - OpenWrt
 
-Each sample goes to the portal as one GET request with the parameters in the query string (`k`, `s`, then the values, see the [protocol](../../docs/protocol.md)), like in the other collectors. Redirects are not followed: a 3xx answer means a wrong portal URL and is logged, without retrying. The key is never passed on the command line of a long-running process.
+<Installer steps. The installer never enables autostart; that is a
+deliberate step for the admin.>
+
+## Installation - Linux (systemd)
+
+<Installer steps.>
 
 ## Running
 
-<cron / systemd unit / firmware loop>. Send each sample right after it is measured – never queue samples for later.
+As a procd (OpenWrt) or systemd (Linux) service - see the installation
+sections above.
+
+| Option | Meaning |
+| --- | --- |
+| `--config FILE` | config file |
+| `-v` | log every reading and every sent sample |
+| <...> | <...> |
 
 ## Rejected readings
 
-<Values known to be wrong for this source, which the collector drops instead of sending.>
+<Values known to be wrong for this source, which the collector drops instead
+of sending.>
 
 ## Testing
 
-Send one sample to a test sensor name (e.g. `test-<collector>`) and check that the portal answers `OK`.
+Send one sample to a test sensor name (e.g. `test-<name>`) and check that the
+portal answers `OK`.
 
 ## Troubleshooting
 
-| Response | Cause |
+| Log / response | Cause |
 | --- | --- |
-| `ERR k` | wrong key |
-| `ERR s` | sensor name breaks the naming rules |
-| `ERR t` | temperature not a number or outside −100 to 200 °C – check the conversion |
-| `ERR b` | battery level `b` is not a whole number 0–100 – fix the conversion to percent |
+| `ERR k` (HTTP 403) | the key differs from the portal's `API_KEY` |
+| `ERR s` (HTTP 400) | the sensor name breaks the naming rules |
+| `ERR t` (HTTP 400) | the temperature is not a number or is outside −100 to 200 °C – check the conversion |
+| `ERR b` (HTTP 400) | the battery level is not a whole number 0–100 – fix the conversion to percent |
+| `ERR missing` (HTTP 400) | the request lacked `k`, `s` or a value – a bug in the collector |
+| `ERR config`, `ERR db` (HTTP 500), `ERR setup` (HTTP 503) | a problem on the portal, reported after 3 attempts; the portal owner has to fix it |
+| HTTP 3xx (redirect) | wrong portal URL: `http://` instead of `https://`, `www.` added or missing, or a missing trailing `/`; not retried |
+| no response after 3 attempts | portal or network unavailable; the sample is dropped |
 | `OK skipped` | the temperature was not stored: less than the portal's minimum interval (9 min by default) since the previous sample of this sensor – normal; a battery level sent with it is stored anyway |
+
+## License
+
+AGPL-3.0, see the repository `LICENSE` file.

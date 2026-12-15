@@ -36,7 +36,9 @@ with LF or CR LF are read the same way.
 
 The collector keeps the port open and checks every frame. Once per
 `SEND_INTERVAL_SECONDS` (10 min) it sends the frame that has just arrived, so
-every sample reaches the portal a moment after it was measured.
+every sample reaches the portal a moment after it was measured. The
+temperature is sent without `+` and leading zeros, with at most 2 decimal
+places.
 
 ## Features
 
@@ -51,8 +53,9 @@ every sample reaches the portal a moment after it was measured.
   sensor and continues when it is back.
 - Sends the first sample right after start, then once per interval, timed by
   the time since boot: a clock corrected by NTP after boot does not disturb it.
-- Sends with GET, like the other collectors; retries per the portal protocol
-  (never after a redirect or 4xx).
+- One GET request per sample, like the other collectors; at most 3 attempts
+  on a timeout, no response or HTTP 5xx; no retry and no redirect following
+  after 3xx or 4xx (see the [protocol](../../docs/protocol.md)).
 - Plain POSIX sh - no Python, nothing to compile.
 - Diagnostic modes: `--list-ports`, `--once`, `--dry-run`, `-v`.
 
@@ -122,8 +125,8 @@ SENSORS="
 
 | Setting | Meaning |
 | --- | --- |
-| `PORTAL_URL` | portal address, e.g. `https://your-domain/`; must start with `https://` (`http://` works, with a warning in the log: the key would travel in clear text) |
-| `API_KEY` | must match `API_KEY` on the portal |
+| `PORTAL_URL` | the portal's exact address with `https://` and the trailing `/`, e.g. `https://your-domain/`; without `?` or `#` (`http://` works, with a warning in the log: the key would travel in clear text) |
+| `API_KEY` | the portal's `API_KEY`: letters and digits only |
 | `SEND_INTERVAL_SECONDS` | seconds between samples of one sensor; default 600 (10 min), slightly above the portal's minimum interval (9 min by default) |
 | `BAUD_RATE` | serial speed; 8 data bits, no parity, 1 stop bit; default 9600 |
 | `FRAME_PREFIX` | text before the temperature in every frame; empty when the line is only the number |
@@ -229,8 +232,16 @@ the easiest way to see that sending works.
 | `ERR k` | wrong key |
 | `ERR s` | sensor name breaks the naming rules |
 | `ERR t` | temperature not a number or outside −100 to 200 °C – check the conversion |
+| `ERR missing` | the request lacked `k`, `s` or `t` – a bug in the collector |
+| `ERR config`, `ERR db` (HTTP 500), `ERR setup` (HTTP 503) | a problem on the portal, reported after 3 attempts; the portal owner has to fix it |
 | `OK skipped` | the temperature was not stored: less than the portal's minimum interval (9 min by default) since the previous sample of this sensor – normal |
 | `the portal redirects, check PORTAL_URL` | HTTP 3xx: e.g. `http://` instead of `https://` or a missing trailing `/`; not retried |
-| `not sent after 4 attempts` | portal unreachable (`no response`) or answering 5xx; curl's message is in the log lines before it |
+| `not sent after 3 attempts` | portal unreachable (`no response`) or answering 5xx; curl's message is in the log lines before it |
 | `warning: PORTAL_URL uses http://` | the key travels in clear text - use `https://` |
 | `listed twice in SENSORS` | a port or a sensor name appears in two lines |
+| `API_KEY must be the portal's API_KEY` | the key in the config contains a character other than a letter or digit |
+| `PORTAL_URL must be the portal address only` | remove `?…` or `#…` from `PORTAL_URL` |
+
+## License
+
+AGPL-3.0, see the repository `LICENSE` file.

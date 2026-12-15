@@ -24,14 +24,21 @@ SERVICE_NAME=tuya-local-collector
 SOURCE_DIR=$(cd "$(dirname "$0")/.." && pwd)
 
 REMOVE_PIP=1
-for argument in "$@"; do
+for argument in "$@"
+do
 	case "$argument" in
-		--keep-pip) REMOVE_PIP=0 ;;
-		*) echo "unknown option: $argument"; exit 1 ;;
+		--keep-pip)
+			REMOVE_PIP=0
+			;;
+		*)
+			echo "unknown option: $argument"
+			exit 1
+			;;
 	esac
 done
 
-if [ "$(id -u)" != "0" ]; then
+if [ "$(id -u)" != "0" ]
+then
 	echo "Run as root."
 	exit 1
 fi
@@ -39,12 +46,14 @@ fi
 # Is the collector running now (i.e. this is an update)? Ask procd through
 # the init script of a previous installation, if there is one.
 WAS_RUNNING=0
-if [ -x "/etc/init.d/$SERVICE_NAME" ] && "/etc/init.d/$SERVICE_NAME" running >/dev/null 2>&1; then
+if [ -x "/etc/init.d/$SERVICE_NAME" ] && "/etc/init.d/$SERVICE_NAME" running >/dev/null 2>&1
+then
 	WAS_RUNNING=1
 fi
 
 # --- package manager ---------------------------------------------------------
-if ! command -v apk >/dev/null 2>&1; then
+if ! command -v apk >/dev/null 2>&1
+then
 	echo "apk not found - OpenWrt 25.x or newer is required."
 	exit 1
 fi
@@ -58,13 +67,16 @@ $PKG_UPDATE >/dev/null
 
 # AES-GCM for Tuya protocol 3.5. The package name differs between releases.
 CRYPTO_PACKAGE=""
-for candidate in python3-cryptodomex python3-pycryptodomex; do
-	if $PKG_SEARCH "$candidate" 2>/dev/null | grep -q "^$candidate"; then
+for candidate in python3-cryptodomex python3-pycryptodomex
+do
+	if $PKG_SEARCH "$candidate" 2>/dev/null | grep -q "^$candidate"
+	then
 		CRYPTO_PACKAGE=$candidate
 		break
 	fi
 done
-if [ -z "$CRYPTO_PACKAGE" ]; then
+if [ -z "$CRYPTO_PACKAGE" ]
+then
 	echo "No python3-cryptodomex package found in the feeds."
 	exit 1
 fi
@@ -79,12 +91,14 @@ $PKG_INSTALL python3-light python3-logging python3-urllib python3-openssl python
 
 echo "== installing tinytuya (without its heavy default dependencies)"
 PIP_FLAGS="--no-deps"
-if pip3 install --help 2>/dev/null | grep -q -- "--break-system-packages"; then
+if pip3 install --help 2>/dev/null | grep -q -- "--break-system-packages"
+then
 	PIP_FLAGS="$PIP_FLAGS --break-system-packages"
 fi
 pip3 install $PIP_FLAGS --upgrade tinytuya
 
-if [ "$REMOVE_PIP" = "1" ]; then
+if [ "$REMOVE_PIP" = "1" ]
+then
 	echo "== removing pip"
 	$PKG_REMOVE python3-pip || true
 fi
@@ -97,14 +111,16 @@ cp "$SOURCE_DIR/README.md" "$INSTALL_DIR/" 2>/dev/null || true
 chmod 755 "$INSTALL_DIR/tuya_local_collector.py"
 
 mkdir -p "$CONFIG_DIR"
-if [ ! -f "$CONFIG_FILE" ]; then
+if [ ! -f "$CONFIG_FILE" ]
+then
 	cp "$SOURCE_DIR/config.example.json" "$CONFIG_FILE"
 	echo "== created $CONFIG_FILE from the example - EDIT IT before starting"
 fi
 chmod 600 "$CONFIG_FILE"
 
 # Keep the config across sysupgrade.
-if ! grep -q "^$CONFIG_DIR/" /etc/sysupgrade.conf 2>/dev/null; then
+if ! grep -q "^$CONFIG_DIR/" /etc/sysupgrade.conf 2>/dev/null
+then
 	echo "$CONFIG_DIR/" >> /etc/sysupgrade.conf
 fi
 
@@ -113,21 +129,24 @@ cp "$SOURCE_DIR/service/openwrt/$SERVICE_NAME" "/etc/init.d/$SERVICE_NAME"
 chmod 755 "/etc/init.d/$SERVICE_NAME"
 
 echo "== checking Python modules"
-if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 13))"; then
+if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 13))"
+then
 	echo "ERROR: Python 3.13 or newer is required."
 	exit 1
 fi
 # Everything the collector needs at run time: tinytuya with AES-GCM, and for
 # sending - urllib, ssl (https://) and the idna codec (host name lookup).
 REQUIRED_MODULES="tinytuya, urllib.request, ssl, encodings.idna"
-if ! python3 -c "import $REQUIRED_MODULES" >/dev/null 2>&1; then
+if ! python3 -c "import $REQUIRED_MODULES" >/dev/null 2>&1
+then
 	echo "ERROR: a Python module is missing:"
 	python3 -c "import $REQUIRED_MODULES" 2>&1 | grep -v "^WARN"
 	exit 1
 fi
 python3 -c "import tinytuya; print('tinytuya', tinytuya.__version__, '- crypto:', tinytuya.CRYPTOLIB)" 2>&1 | grep -v "^WARN"
 
-if [ "$WAS_RUNNING" = "1" ]; then
+if [ "$WAS_RUNNING" = "1" ]
+then
 	"/etc/init.d/$SERVICE_NAME" restart
 	echo
 	echo "Updated and restarted. Autostart was not changed. Logs: logread -e tuya_local_collector"

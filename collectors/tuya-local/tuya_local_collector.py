@@ -67,8 +67,8 @@ DEFAULT_CONFIG_PATHS = [
 SENSOR_NAME_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 SENSOR_NAME_MAX_LENGTH = 40
 
-# Portal API key (docs/protocol.md): at least 8 letters and digits.
-API_KEY_PATTERN = re.compile(r"^[A-Za-z0-9]{8,}$")
+# Portal API key (docs/protocol.md): letters and digits only.
+API_KEY_PATTERN = re.compile(r"^[A-Za-z0-9]+$")
 
 # Tuya data point ids are small integers, written as strings in messages.
 DATA_POINT_PATTERN = re.compile(r"^[0-9]+$")
@@ -98,7 +98,9 @@ BATTERY_MAX_PERCENT = 100
 # tinytuya error code for a single malformed message ("Invalid JSON").
 TINYTUYA_ERR_INVALID_JSON = "900"
 
-HTTPS_URL_PREFIX = "https://"
+# The collector appends the query string itself, so portal.url must not
+# have one (or a fragment) of its own.
+URL_FORBIDDEN_CHARACTERS = "?#"
 
 HTTP_SUCCESS_MIN = 200
 HTTP_SUCCESS_LIMIT = 300
@@ -108,7 +110,7 @@ HTTP_SERVER_ERROR_MIN = 500
 RESPONSE_READ_LIMIT_BYTES = 200
 RESPONSE_LOG_LIMIT_CHARS = 60
 
-# Portal settings: default value and the smallest allowed value.
+# Portal settings: default value, smallest and largest allowed value.
 PORTAL_DEFAULTS = {
     "timeout_s": 15,
     "attempts": 3,
@@ -120,6 +122,10 @@ PORTAL_MINIMUMS = {
     "attempts": 1,
     "retry_delay_s": 0,
     "max_queue_delay_s": 1,
+}
+# The protocol allows at most 3 attempts per sample, the first one included.
+PORTAL_MAXIMUMS = {
+    "attempts": 3,
 }
 # Settings that must be whole numbers; the others may have a decimal part.
 PORTAL_INTEGER_SETTINGS = {"attempts"}
@@ -256,27 +262,49 @@ def validate_portal(config):
     if not isinstance(portal, dict) or not portal.get("url"):
         raise ConfigError("'portal.url' is required")
 
-    uses_https = portal["url"].lower().startswith(HTTPS_URL_PREFIX)
-    if uses_https and not is_ssl_available():
-        raise ConfigError(
-            "'portal.url' uses https://, but Python has no 'ssl' module "
-            "(OpenWrt: apk add python3-openssl)")
+    validate_portal_url(portal["url"])
 
     api_key = portal.get("api_key")
     if not isinstance(api_key, str) or not API_KEY_PATTERN.match(api_key):
         raise ConfigError(
             "'portal.api_key' is required: the portal's API_KEY "
-            "(at least 8 letters and digits)")
+            "(letters and digits only)")
 
     for key, default_value in PORTAL_DEFAULTS.items():
         portal.setdefault(key, default_value)
         validate_portal_number(key, portal[key])
 
 
+def validate_portal_url(url):
+    """The portal address: https:// (http:// only with a warning), without
+    a query string of its own."""
+    if not isinstance(url, str):
+        raise ConfigError("'portal.url' must be a string, e.g. \"https://your-domain/\"")
+
+    lowercase_url = url.lower()
+    uses_https = lowercase_url.startswith("https://")
+    uses_http = lowercase_url.startswith("http://")
+    if not uses_https and not uses_http:
+        raise ConfigError(f"'portal.url' must start with https:// (e.g. https://your-domain/), got {url!r}")
+
+    for character in URL_FORBIDDEN_CHARACTERS:
+        if character in url:
+            raise ConfigError(f"'portal.url' must be the portal address only, without '{character}': {url!r}")
+
+    if uses_http:
+        log("warning: portal.url uses http:// - the key travels in clear text, use https://")
+
+    if uses_https and not is_ssl_available():
+        raise ConfigError(
+            "'portal.url' uses https://, but Python has no 'ssl' module "
+            "(OpenWrt: apk add python3-openssl)")
+
+
 def validate_portal_number(key, value):
     """A portal setting must be a number (a whole number where required)
-    of at least its minimum."""
+    within its allowed range."""
     minimum = PORTAL_MINIMUMS[key]
+    maximum = PORTAL_MAXIMUMS.get(key)
     if key in PORTAL_INTEGER_SETTINGS:
         is_valid_type = is_plain_integer(value)
         expected = "a whole number"
@@ -285,6 +313,8 @@ def validate_portal_number(key, value):
         expected = "a number"
     if not is_valid_type or value < minimum:
         raise ConfigError(f"'portal.{key}' must be {expected} of at least {minimum}, got {value!r}")
+    if maximum is not None and value > maximum:
+        raise ConfigError(f"'portal.{key}' must be at most {maximum}, got {value!r}")
 
 
 def normalize_gateway(gateway, default_label, default_prefix, used_names):

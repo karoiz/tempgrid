@@ -25,25 +25,30 @@ SERVICE_NAME=tuya-local-collector
 SERVICE_USER=tempgrid
 SOURCE_DIR=$(cd "$(dirname "$0")/.." && pwd)
 
-if [ "$(id -u)" != "0" ]; then
+if [ "$(id -u)" != "0" ]
+then
 	echo "Run as root (sudo)."
 	exit 1
 fi
 
-if ! command -v systemctl >/dev/null 2>&1; then
+if ! command -v systemctl >/dev/null 2>&1
+then
 	echo "systemd not found. Install manually - see README.md."
 	exit 1
 fi
 
 # Is the collector running now (i.e. this is an update)?
 WAS_RUNNING=0
-if systemctl is-active --quiet "$SERVICE_NAME"; then
+if systemctl is-active --quiet "$SERVICE_NAME"
+then
 	WAS_RUNNING=1
 fi
 
 # --- Python with venv ------------------------------------------------------
-if ! python3 -c "import venv, ensurepip" >/dev/null 2>&1; then
-	if command -v apt-get >/dev/null 2>&1; then
+if ! python3 -c "import venv, ensurepip" >/dev/null 2>&1
+then
+	if command -v apt-get >/dev/null 2>&1
+	then
 		echo "== installing python3-venv"
 		apt-get update
 		apt-get install -y python3 python3-venv
@@ -53,13 +58,15 @@ if ! python3 -c "import venv, ensurepip" >/dev/null 2>&1; then
 	fi
 fi
 
-if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 13))"; then
+if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 13))"
+then
 	echo "Python 3.13 or newer is required (Debian 13, Raspberry Pi OS based on Debian 13, Ubuntu 25.04 or newer)."
 	exit 1
 fi
 
 # --- user and folders ------------------------------------------------------
-if ! id "$SERVICE_USER" >/dev/null 2>&1; then
+if ! id "$SERVICE_USER" >/dev/null 2>&1
+then
 	echo "== creating system user $SERVICE_USER"
 	useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
@@ -73,14 +80,16 @@ cp "$SOURCE_DIR/README.md" "$INSTALL_DIR/" 2>/dev/null || true
 chmod 755 "$INSTALL_DIR/tuya_local_collector.py"
 
 # --- virtual environment ---------------------------------------------------
-if [ ! -x "$VENV_DIR/bin/python" ]; then
+if [ ! -x "$VENV_DIR/bin/python" ]
+then
 	echo "== creating virtual environment"
 	python3 -m venv "$VENV_DIR"
 fi
 "$VENV_DIR/bin/pip" install --upgrade pip >/dev/null
 
 echo "== installing tinytuya"
-if ! "$VENV_DIR/bin/pip" install --upgrade -r "$INSTALL_DIR/requirements.txt"; then
+if ! "$VENV_DIR/bin/pip" install --upgrade -r "$INSTALL_DIR/requirements.txt"
+then
 	# Fallback for boards where 'cryptography' cannot be installed:
 	# tinytuya without dependencies + pycryptodomex for AES-GCM.
 	echo "== default install failed, trying tinytuya + pycryptodomex"
@@ -90,7 +99,8 @@ fi
 
 # --- configuration ---------------------------------------------------------
 mkdir -p "$CONFIG_DIR"
-if [ ! -f "$CONFIG_FILE" ]; then
+if [ ! -f "$CONFIG_FILE" ]
+then
 	cp "$SOURCE_DIR/config.example.json" "$CONFIG_FILE"
 	echo "== created $CONFIG_FILE from the example - EDIT IT before starting"
 fi
@@ -107,14 +117,16 @@ echo "== checking Python modules"
 # Everything the collector needs at run time: tinytuya with AES-GCM, and for
 # sending - urllib, ssl (https://) and the idna codec (host name lookup).
 REQUIRED_MODULES="tinytuya, urllib.request, ssl, encodings.idna"
-if ! "$VENV_DIR/bin/python" -c "import $REQUIRED_MODULES" >/dev/null 2>&1; then
+if ! "$VENV_DIR/bin/python" -c "import $REQUIRED_MODULES" >/dev/null 2>&1
+then
 	echo "ERROR: a Python module is missing:"
 	"$VENV_DIR/bin/python" -c "import $REQUIRED_MODULES" 2>&1 | grep -v "^WARN"
 	exit 1
 fi
 "$VENV_DIR/bin/python" -c "import tinytuya; print('tinytuya', tinytuya.__version__, '- crypto:', tinytuya.CRYPTOLIB)" 2>&1 | grep -v "^WARN"
 
-if [ "$WAS_RUNNING" = "1" ]; then
+if [ "$WAS_RUNNING" = "1" ]
+then
 	systemctl restart "$SERVICE_NAME"
 	echo
 	echo "Updated and restarted. Autostart was not changed. Logs: journalctl -u $SERVICE_NAME -f"

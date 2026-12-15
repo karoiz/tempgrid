@@ -26,24 +26,29 @@ SERIAL_GROUP=dialout
 SCRIPT_NAME=usb_serial_collector.sh
 SOURCE_DIR=$(cd "$(dirname "$0")/.." && pwd)
 
-if [ "$(id -u)" != "0" ]; then
+if [ "$(id -u)" != "0" ]
+then
 	echo "Run as root (sudo)."
 	exit 1
 fi
 
-if ! command -v systemctl >/dev/null 2>&1; then
+if ! command -v systemctl >/dev/null 2>&1
+then
 	echo "systemd not found. Install manually - see README.md."
 	exit 1
 fi
 
 # Is the collector running now (i.e. this is an update)?
 WAS_RUNNING=0
-if systemctl is-active --quiet "$SERVICE_NAME"; then
+if systemctl is-active --quiet "$SERVICE_NAME"
+then
 	WAS_RUNNING=1
 fi
 
-if ! command -v curl >/dev/null 2>&1; then
-	if command -v apt-get >/dev/null 2>&1; then
+if ! command -v curl >/dev/null 2>&1
+then
+	if command -v apt-get >/dev/null 2>&1
+	then
 		echo "== installing curl"
 		apt-get update
 		apt-get install -y curl
@@ -54,11 +59,13 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 # --- user and folders ------------------------------------------------------
-if ! id "$SERVICE_USER" >/dev/null 2>&1; then
+if ! id "$SERVICE_USER" >/dev/null 2>&1
+then
 	echo "== creating system user $SERVICE_USER"
 	useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
-if getent group "$SERIAL_GROUP" >/dev/null 2>&1; then
+if getent group "$SERIAL_GROUP" >/dev/null 2>&1
+then
 	usermod --append --groups "$SERIAL_GROUP" "$SERVICE_USER"
 fi
 
@@ -71,7 +78,8 @@ chmod 755 "$INSTALL_DIR/$SCRIPT_NAME"
 
 # --- configuration ---------------------------------------------------------
 mkdir -p "$CONFIG_DIR"
-if [ ! -f "$CONFIG_FILE" ]; then
+if [ ! -f "$CONFIG_FILE" ]
+then
 	cp "$SOURCE_DIR/config.example.conf" "$CONFIG_FILE"
 	echo "== created $CONFIG_FILE from the example - EDIT IT before starting"
 fi
@@ -87,7 +95,8 @@ systemctl daemon-reload
 echo "== USB serial ports now:"
 "$INSTALL_DIR/$SCRIPT_NAME" --list-ports
 
-if [ "$WAS_RUNNING" = "1" ]; then
+if [ "$WAS_RUNNING" = "1" ]
+then
 	systemctl restart "$SERVICE_NAME"
 	echo
 	echo "Updated and restarted. Autostart was not changed. Logs: journalctl -u $SERVICE_NAME -f"
