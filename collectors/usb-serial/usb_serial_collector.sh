@@ -12,13 +12,17 @@
 # Raspberry Pi OS). Needs stty, awk, readlink and curl.
 #
 # Usage:
-#   usb_serial_collector.sh [--config FILE] [-v]   run (service mode)
-#   usb_serial_collector.sh --list-ports           show USB serial ports
+#   usb_serial_collector.sh [-c FILE] [-v]   run (service mode)
+#   usb_serial_collector.sh --list-ports     show USB serial ports
 #   usb_serial_collector.sh --once [--dry-run]
-#                                                  read one frame per sensor,
-#                                                  send it (or just print it)
+#                                            read one frame per sensor,
+#                                            send it (or just print it)
+#   usb_serial_collector.sh --version        print the version
 
 set -u
+
+# No version number before 1.0.0 (development, the protocol may still change).
+VERSION=dev
 
 DEFAULT_CONFIG_FILE=/etc/tempgrid/usb-serial.conf
 LOCAL_CONFIG_NAME=config.local.conf
@@ -759,10 +763,10 @@ run_sensor()
 while [ $# -gt 0 ]
 do
 	case $1 in
-		--config)
+		-c | --config)
 			if [ $# -lt 2 ]
 			then
-				fail "--config needs a file name"
+				fail "$1 needs a file name"
 			fi
 			config_file=$2
 			shift
@@ -778,6 +782,10 @@ do
 			;;
 		-v | --verbose)
 			verbose=1
+			;;
+		--version)
+			echo "$VERSION"
+			exit 0
 			;;
 		-h | --help)
 			usage 0

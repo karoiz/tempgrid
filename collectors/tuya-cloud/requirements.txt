@@ -1,4 +1,6 @@
 # Python >= 3.13
 # Message Service connection (WebSocket) and message decryption (AES-GCM).
+# On OpenWrt pycryptodomex comes from the python3-pycryptodomex package and
+# websocket-client is installed with pip --no-deps (see install-openwrt.sh).
 websocket-client>=1.8
-cryptography>=42
+pycryptodomex>=3.20

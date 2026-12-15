@@ -137,7 +137,7 @@ The collector looks for its config in this order: `--config FILE`,
 | `gateways[].address` | required | gateway IP address (use a static DHCP lease) |
 | `gateways[].device_id` | required | Tuya device id of the gateway |
 | `gateways[].local_key` | required | Tuya local key of the gateway |
-| `gateways[].version` | 3.5 | Tuya protocol version (from `tinytuya scan`) |
+| `gateways[].version` | 3.5 | Tuya protocol version: 3.1, 3.2, 3.3, 3.4 or 3.5 (from `tinytuya scan`) |
 | `gateways[].name_prefix` | global | prefix for this gateway's sensors |
 | `gateways[].sensors` | required | map `cid -> name`; key `self` = sensor built into the gateway |
 | `gateways[].temperature_dp` | `"1"` | data point holding the temperature in the sensor messages |
@@ -265,7 +265,7 @@ apk del python3-pip                      # optional: frees ~7 MB
 /etc/init.d/tuya-local-collector stop
 rm /etc/init.d/tuya-local-collector
 rm -r /opt/tempgrid/tuya-local /etc/tempgrid/tuya-local.json
-sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf
+sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf   # only if no other TempGrid collector is installed
 ```
 
 ## Installation - Linux (systemd)
@@ -342,7 +342,7 @@ sudo systemctl disable --now tuya-local-collector
 sudo rm /etc/systemd/system/tuya-local-collector.service
 sudo systemctl daemon-reload
 sudo rm -r /opt/tempgrid/tuya-local /etc/tempgrid/tuya-local.json
-sudo userdel tempgrid
+sudo userdel tempgrid      # only if no other TempGrid collector uses it
 ```
 
 ## Running
@@ -370,14 +370,17 @@ connection (see section 5 of [docs/DESIGN.md](docs/DESIGN.md)).
 ### Logs
 
 ```
-2026-12-04 14:00:00 start (dev): config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal https://your-domain/
-2026-12-04 14:00:00 weather-station: connected to 192.168.1.50
-2026-12-04 14:00:41 sent    home-garage        -0.4 C  OK              (only with -v, or after a failure)
-2026-12-04 14:00:42 sent    home-garage      battery 64 %  OK         (only with -v, or after a failure)
-2026-12-04 14:02:10 FAILED  home-cellar           1 C  HTTP 403 'ERR k'
-2026-12-04 14:05:00 weather-station: unknown sensor cid=AB9917 (2.1 C) - add it to 'sensors' to forward it
-2026-12-04 14:09:00 weather-station: disconnected (...), retry in 30 s
+start (dev): config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal https://your-domain/
+weather-station: connected to 192.168.1.50
+sent    home-garage        -0.4 C  OK              (only with -v, or after a failure)
+sent    home-garage      battery 64 %  OK         (only with -v, or after a failure)
+FAILED  home-cellar           1 C  HTTP 403 'ERR k'
+weather-station: unknown sensor cid=AB9917 (2.1 C) - add it to 'sensors' to forward it
+weather-station: disconnected (...), retry in 30 s
 ```
+
+Log lines carry no time of their own: `logread` (OpenWrt) and `journalctl`
+(Linux) add it.
 
 Without `-v` only state changes and errors are logged, so a quiet log is
 normal. `OK skipped` means the portal accepted the request but did not store

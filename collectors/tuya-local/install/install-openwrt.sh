@@ -51,35 +51,14 @@ then
 	WAS_RUNNING=1
 fi
 
-# --- package manager ---------------------------------------------------------
 if ! command -v apk >/dev/null 2>&1
 then
 	echo "apk not found - OpenWrt 25.x or newer is required."
 	exit 1
 fi
-PKG_UPDATE="apk update"
-PKG_INSTALL="apk add"
-PKG_REMOVE="apk del"
-PKG_SEARCH="apk search -e"
 
 echo "== updating package lists"
-$PKG_UPDATE >/dev/null
-
-# AES-GCM for Tuya protocol 3.5. The package name differs between releases.
-CRYPTO_PACKAGE=""
-for candidate in python3-cryptodomex python3-pycryptodomex
-do
-	if $PKG_SEARCH "$candidate" 2>/dev/null | grep -q "^$candidate"
-	then
-		CRYPTO_PACKAGE=$candidate
-		break
-	fi
-done
-if [ -z "$CRYPTO_PACKAGE" ]
-then
-	echo "No python3-cryptodomex package found in the feeds."
-	exit 1
-fi
+apk update >/dev/null
 
 echo "== installing Python packages"
 # python3-urllib: HTTP client used to send samples to the portal.
@@ -87,7 +66,14 @@ echo "== installing Python packages"
 # python3-codecs: the 'idna' codec, needed to resolve the portal host name.
 #   It otherwise arrives only as a dependency of pip and disappears with it.
 # python3-logging: imported by tinytuya.
-$PKG_INSTALL python3-light python3-logging python3-urllib python3-openssl python3-codecs "$CRYPTO_PACKAGE" python3-pip
+# python3-cryptodomex: AES-GCM for Tuya protocol 3.5.
+apk add python3-light python3-logging python3-urllib python3-openssl python3-codecs python3-cryptodomex python3-pip
+
+if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 13))"
+then
+	echo "ERROR: Python 3.13 or newer is required."
+	exit 1
+fi
 
 echo "== installing tinytuya (without its heavy default dependencies)"
 PIP_FLAGS="--no-deps"
@@ -100,7 +86,7 @@ pip3 install $PIP_FLAGS --upgrade tinytuya
 if [ "$REMOVE_PIP" = "1" ]
 then
 	echo "== removing pip"
-	$PKG_REMOVE python3-pip || true
+	apk del python3-pip || true
 fi
 
 echo "== copying collector to $INSTALL_DIR"
@@ -129,11 +115,6 @@ cp "$SOURCE_DIR/service/openwrt/$SERVICE_NAME" "/etc/init.d/$SERVICE_NAME"
 chmod 755 "/etc/init.d/$SERVICE_NAME"
 
 echo "== checking Python modules"
-if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 13))"
-then
-	echo "ERROR: Python 3.13 or newer is required."
-	exit 1
-fi
 # Everything the collector needs at run time: tinytuya with AES-GCM, and for
 # sending - urllib, ssl (https://) and the idna codec (host name lookup).
 REQUIRED_MODULES="tinytuya, urllib.request, ssl, encodings.idna"

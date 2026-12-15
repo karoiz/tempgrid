@@ -89,7 +89,7 @@ then
 fi
 "$VENV_DIR/bin/pip" install --upgrade pip >/dev/null
 
-echo "== installing websocket-client and cryptography"
+echo "== installing websocket-client and pycryptodomex"
 "$VENV_DIR/bin/pip" install --upgrade -r "$INSTALL_DIR/requirements.txt"
 
 # --- configuration ---------------------------------------------------------
@@ -111,7 +111,7 @@ systemctl daemon-reload
 echo "== checking Python modules"
 # Everything the collector needs at run time: the WebSocket client, AES-GCM,
 # and for sending - urllib, ssl (https://) and the idna codec (host name lookup).
-REQUIRED_MODULES="websocket, cryptography.hazmat.primitives.ciphers.aead, urllib.request, ssl, encodings.idna"
+REQUIRED_MODULES="websocket, Cryptodome.Cipher.AES, urllib.request, ssl, encodings.idna"
 if ! "$VENV_DIR/bin/python" -c "import $REQUIRED_MODULES" >/dev/null 2>&1
 then
 	echo "ERROR: a Python module is missing:"

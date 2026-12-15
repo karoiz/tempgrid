@@ -44,7 +44,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
 
 try:
     import tinytuya
@@ -77,6 +76,9 @@ DATA_POINT_PATTERN = re.compile(r"^[0-9]+$")
 # (its messages carry no "cid").
 GATEWAY_SELF_KEY = "self"
 
+# Placeholder of config.example.json; the collector refuses to start with it.
+LOCAL_KEY_PLACEHOLDER = "REPLACE_WITH_LOCAL_KEY"
+
 # Weather station gateways report temperature in DP 1 as an integer in
 # 0.1 degC, i.e. Tuya scale 1 (value / 10^1). Other gateway models can set
 # their own data point and scale in the config.
@@ -86,6 +88,8 @@ DEFAULT_BATTERY_DP = "4"
 DEFAULT_SCALE = 1
 MAX_SCALE = 3
 DEFAULT_PROTOCOL_VERSION = 3.5
+# Tuya local protocol versions that tinytuya speaks.
+SUPPORTED_PROTOCOL_VERSIONS = (3.1, 3.2, 3.3, 3.4, 3.5)
 
 # Temperatures are sent with at most this many decimal places.
 TEMPERATURE_DECIMALS = 2
@@ -142,10 +146,11 @@ _log_lock = threading.Lock()
 
 
 def log(message):
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    """One log line, without a time of its own: procd (logread) and
+    journald add the time to every line."""
     # Several threads log at once; keep every line whole.
     with _log_lock:
-        print(f"{timestamp} {message}", flush=True)
+        print(message, flush=True)
 
 
 def format_temperature(temperature_c):
@@ -236,6 +241,9 @@ def load_config(path):
     validate_portal(config)
 
     default_prefix = config.get("name_prefix", "")
+    if not isinstance(default_prefix, str):
+        raise ConfigError("'name_prefix' must be a string")
+
     gateways = config.get("gateways")
     if not isinstance(gateways, list) or not gateways:
         raise ConfigError("'gateways' must be a non-empty list")
@@ -327,8 +335,17 @@ def normalize_gateway(gateway, default_label, default_prefix, used_names):
     for required_key in ("device_id", "address", "local_key"):
         if not gateway.get(required_key):
             raise ConfigError(f"{label}: '{required_key}' is required")
+    if gateway["local_key"] == LOCAL_KEY_PLACEHOLDER:
+        raise ConfigError(f"{label}: 'local_key' is required (see README.md, Getting the gateway keys)")
     gateway.setdefault("version", DEFAULT_PROTOCOL_VERSION)
+    version = gateway["version"]
+    if not is_number(version) or version not in SUPPORTED_PROTOCOL_VERSIONS:
+        supported = ", ".join(str(number) for number in SUPPORTED_PROTOCOL_VERSIONS)
+        raise ConfigError(f"{label}: 'version' must be one of {supported} (see 'tinytuya scan'), got {version!r}")
+
     gateway.setdefault("name_prefix", default_prefix)
+    if not isinstance(gateway["name_prefix"], str):
+        raise ConfigError(f"{label}: 'name_prefix' must be a string")
 
     gateway.setdefault("temperature_dp", DEFAULT_TEMPERATURE_DP)
     temperature_dp = str(gateway["temperature_dp"])
@@ -574,7 +591,14 @@ class GatewayListener(threading.Thread):
 
     def listen(self):
         device = open_gateway(self.config)
+        try:
+            self.receive_messages(device)
+        finally:
+            # The gateway accepts very few local clients: free the old
+            # connection before a new one is opened.
+            device.close()
 
+    def receive_messages(self, device):
         # The status call only verifies the connection. Its values are cached
         # by the gateway and are intentionally NOT forwarded as samples.
         status = device.status()
@@ -653,7 +677,11 @@ def check_gateways(config):
     for gateway in config["gateways"]:
         label = f"{gateway['name']} ({gateway['address']})"
         try:
-            status = open_gateway(gateway).status()
+            device = open_gateway(gateway)
+            try:
+                status = device.status()
+            finally:
+                device.close()
         except Exception as error:
             status = {"Error": str(error)}
         if status and "dps" in status:

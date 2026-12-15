@@ -7,7 +7,7 @@ Lightweight, generic temperature monitoring. Independent **collectors** gather t
 ## Architecture
 
 ```
- Tuya device (LAN) ──► collectors/tuya-local ──┐
+ Tuya gateway (LAN) ─► collectors/tuya-local ──┐
  Tuya cloud ─────────► collectors/tuya-cloud ──┤
  USB serial sensor ──► collectors/usb-serial ──┼──► HTTP (docs/protocol.md) ──► portal/ ──► public charts
  …future sources ────► collectors/…          ──┘
@@ -21,11 +21,17 @@ Collectors do not depend on each other or on portal internals – only on the pr
 
 ## Collectors
 
-| Collector | Source | Runs on |
-| --- | --- | --- |
-| [tuya-local](collectors/tuya-local/README.md) | Tuya devices on the local network, no cloud | a machine in the same LAN |
-| [tuya-cloud](collectors/tuya-cloud/README.md) | Tuya cloud, forwarded to the portal | Debian (systemd service) |
-| [usb-serial](collectors/usb-serial/README.md) | temperature sensors sending text frames over a USB serial port (tested: Papouch TMU) | OpenWrt or Linux (procd / systemd service) |
+| Collector | Source | Linux (systemd) | OpenWrt (procd) | Language |
+| --- | --- | :---: | :---: | --- |
+| [tuya-local](collectors/tuya-local/README.md) | Tuya gateways on the local network, e.g. Wi-Fi weather stations with 433 MHz sensors; no cloud | yes | yes | Python |
+| [tuya-cloud](collectors/tuya-cloud/README.md) | Tuya devices through the Tuya cloud, e.g. battery-powered Wi-Fi thermometers | yes | yes | Python |
+| [usb-serial](collectors/usb-serial/README.md) | temperature sensors sending text frames over a USB serial port (tested: Papouch TMU) | yes | yes | POSIX sh |
+
+- **Linux:** Debian 13, Raspberry Pi OS based on Debian 13, Ubuntu 25.04 or newer; the collector runs as a systemd service.
+- **OpenWrt:** 25.x or newer (apk); the collector runs as a procd service.
+- **Python** collectors need Python 3.13 or newer.
+
+Each collector has an installer for every platform it supports (`install/`). The installers never enable autostart: starting the service at boot is a deliberate step for the admin.
 
 New collectors start from [`collectors/_template`](collectors/_template/README.md).
 

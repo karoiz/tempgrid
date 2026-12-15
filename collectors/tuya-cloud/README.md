@@ -2,13 +2,13 @@
 
 Receives temperatures and battery levels of Tuya devices **from the Tuya
 cloud** and forwards every reading to the TempGrid portal. It runs as a
-service on Linux (Debian, Raspberry Pi OS) and is meant for devices without
-a local connection, such as battery-powered Wi-Fi thermometers that wake up,
+service on an OpenWrt router or on Linux (Debian, Raspberry Pi OS) and is
+meant for devices without a local connection, such as battery-powered Wi-Fi thermometers that wake up,
 report to the cloud and sleep again.
 
 ```
  Tuya devices --Wi-Fi--> Tuya cloud --WebSocket--> tuya_cloud_collector.py --HTTP--> TempGrid portal
-                         (Message     (push msgs)  (Linux, systemd)          k,s,t,b   (your-domain)
+                         (Message     (push msgs)  (OpenWrt / RPi / Linux)   k,s,t,b   (your-domain)
                           Service)
 ```
 
@@ -59,17 +59,17 @@ Typical codes:
 - The key is never passed on the command line.
 - Diagnostic modes: `--check`, `--dry-run`, `-v`.
 - Watchdog: if an internal thread stops on an unexpected error, the process
-  exits, so that systemd starts it again.
+  exits, so that procd or systemd starts it again.
 
 ## Platform and requirements
 
-- Runs on: Linux with systemd - Debian 13, Raspberry Pi OS based on
-  Debian 13, Ubuntu 25.04 or newer. OpenWrt is not a target of this
-  collector.
+- Runs on: OpenWrt 25.x or newer; Linux with systemd - Debian 13,
+  Raspberry Pi OS based on Debian 13, Ubuntu 25.04 or newer.
 - Language: Python 3.13 or newer.
-- Dependencies: `websocket-client` and `cryptography` (installed into a
-  virtual environment by the installer); `tools/list_devices.py` needs only
-  the standard library.
+- Dependencies: `websocket-client` and `pycryptodomex` (installed by the
+  installers: on Linux into a virtual environment, on OpenWrt from the
+  `python3-cryptodomex` package and with `pip --no-deps`);
+  `tools/list_devices.py` needs only the standard library.
 - Outbound internet access to the Tuya cloud (HTTPS and WebSocket on port
   8285) and to the portal.
 - A Tuya IoT Platform cloud project with the Message Service enabled (see
@@ -84,7 +84,9 @@ Typical codes:
 | `config.example.json` | configuration template |
 | `requirements.txt` | Python dependencies |
 | `tools/list_devices.py` | lists the project's devices with their codes, values and scales; prints a `sensors` block |
+| `service/openwrt/tuya-cloud-collector` | procd init script |
 | `service/systemd/tuya-cloud-collector.service` | systemd unit |
+| `install/install-openwrt.sh` | installer for OpenWrt |
 | `install/install-linux.sh` | installer for Linux with systemd |
 
 ## Configuration
@@ -141,6 +143,7 @@ The collector looks for its config in this order: `--config FILE`,
 | `tuya.environment` | `event` | Message Service topic: `event` = production environment of the project, `event-test` = its test environment |
 | `tuya.max_reading_age_s` | 120 | reports older than this are dropped (see *Rejected readings*) |
 | `tuya.message_url` | by region | Message Service address, only to override the region's default (`wss://...:8285/`) |
+| `tuya.openapi_url` | by region | REST API address used by `tools/list_devices.py` only, to override the region's default (`https://openapi...`) |
 | `name_prefix` | `""` | prepended to every sensor name |
 | `sensors[].name` | required | portal sensor name (without the prefix) |
 | `sensors[].device_id` | required | Tuya device id |
@@ -201,16 +204,82 @@ The tool uses the cloud REST API with the keys from the config. For every
 device of the project it prints the device id, all data point codes with
 their current values, scales and the time of the last report, marks codes
 that look like temperatures, and ends with a ready `"sensors": [...]` block
-(names derived from the device names - check them). `--json` also prints
-the raw device list.
+(names derived from the device names - check them). The names are given
+without `name_prefix` and are short enough to stay within 40 characters with
+it; devices with the same name get `-2`, `-3`, ... appended. `--json` also
+prints the raw device list.
 
 Alternatively run the collector with `-v --dry-run` and read the
 `unknown device ...` and `reading ...` lines.
 
 ## Installation - OpenWrt
 
-Not supported: use a Linux machine with systemd. Tuya gateways on the local
-network can be read from an OpenWrt router with the `tuya-local` collector.
+Requires OpenWrt 25.x or newer (apk package manager) with Python 3.13. The
+collector needs the same Python packages as `tuya-local`, so on a router
+that already runs it the installation adds only `websocket-client` (about
+0.4 MB). Running, it needs about as much memory as `tuya-local`.
+
+### Automatic installation
+
+```sh
+# on the PC: copy the folder to the router (dropbear needs -O)
+scp -O -r tuya-cloud root@ROUTER:/tmp/
+
+# on the router
+cd /tmp/tuya-cloud
+sh install/install-openwrt.sh            # add --keep-pip to keep pip
+vi /etc/tempgrid/tuya-cloud.json
+python3 /opt/tempgrid/tuya-cloud/tools/list_devices.py --config /etc/tempgrid/tuya-cloud.json
+python3 /opt/tempgrid/tuya-cloud/tuya_cloud_collector.py --check
+/etc/init.d/tuya-cloud-collector start
+sleep 5; logread -e tuya_cloud_collector   # should end with 'connected to ...'
+/etc/init.d/tuya-cloud-collector enable    # start automatically at boot
+```
+
+The installer installs `python3-light python3-logging python3-urllib
+python3-openssl python3-codecs python3-cryptodomex python3-pip`, then
+`websocket-client` via `pip --no-deps`, copies the collector and
+`tools/list_devices.py` to `/opt/tempgrid/tuya-cloud/`, creates the config
+(if missing, mode 600), adds `/etc/tempgrid/` to `/etc/sysupgrade.conf`,
+installs the procd service and finally removes pip again (with `--keep-pip`
+it stays).
+
+The installer neither starts the collector nor enables its autostart: the
+Message Service delivers a project's messages to one connected client only,
+so the collector must run on one machine only - the router or a Linux
+machine, never both. Running the installer again updates the collector: if
+it was running, it is restarted with the new code; the autostart setting
+stays as it was.
+
+Service control: `/etc/init.d/tuya-cloud-collector start|stop|restart|reload`.
+To log every report, set `EXTRA_ARGS="-v"` in the init script.
+
+### Manual installation
+
+```sh
+apk add python3-light python3-logging python3-urllib python3-openssl python3-codecs python3-cryptodomex python3-pip
+pip3 install --no-deps websocket-client  # add --break-system-packages if pip asks
+mkdir -p /opt/tempgrid/tuya-cloud/tools /etc/tempgrid
+cp tuya_cloud_collector.py /opt/tempgrid/tuya-cloud/
+cp tools/list_devices.py /opt/tempgrid/tuya-cloud/tools/
+chmod 755 /opt/tempgrid/tuya-cloud/tuya_cloud_collector.py /opt/tempgrid/tuya-cloud/tools/list_devices.py
+cp config.example.json /etc/tempgrid/tuya-cloud.json && chmod 600 /etc/tempgrid/tuya-cloud.json
+echo "/etc/tempgrid/" >> /etc/sysupgrade.conf
+cp service/openwrt/tuya-cloud-collector /etc/init.d/ && chmod 755 /etc/init.d/tuya-cloud-collector
+/etc/init.d/tuya-cloud-collector enable   # start automatically at boot
+apk del python3-pip                      # optional
+```
+
+### Uninstall
+
+```sh
+/etc/init.d/tuya-cloud-collector disable
+/etc/init.d/tuya-cloud-collector stop
+rm /etc/init.d/tuya-cloud-collector
+rm -r /opt/tempgrid/tuya-cloud /etc/tempgrid/tuya-cloud.json
+pip3 uninstall websocket-client          # only if pip is installed and nothing else uses it
+sed -i '\|^/etc/tempgrid/$|d' /etc/sysupgrade.conf   # only if no other TempGrid collector is installed
+```
 
 ## Installation - Linux (systemd)
 
@@ -280,8 +349,8 @@ sudo userdel tempgrid      # only if no other TempGrid collector uses it
 
 ## Running
 
-As a systemd service - see the installation section above. One process
-serves all devices of the cloud project.
+As a procd (OpenWrt) or systemd (Linux) service - see the installation
+sections above. One process serves all devices of the cloud project.
 
 ### Command line
 
@@ -303,18 +372,24 @@ second one receives nothing.
 ### Logs
 
 ```
-2026-12-15 14:00:00 start (dev): config /etc/tempgrid/tuya-cloud.json, 2 device(s), 2 sensor(s), portal https://your-domain/
-2026-12-15 14:00:01 cloud: connected to wss://mqe.tuyaeu.com:8285/ (topic event)
-2026-12-15 14:03:12 sent    home-garage   21.5 C  battery 87 %  OK   (only with -v, or after a failure)
-2026-12-15 14:04:40 FAILED  home-cellar    7.2 C  HTTP 403 'ERR k'
-2026-12-15 14:05:02 cloud: unknown device bfzzzzzzzzzzzzzzzzzzzz (va_temperature=215, va_humidity=55) - add it to 'sensors' to forward it
-2026-12-15 14:30:00 cloud: disconnected
-2026-12-15 14:30:00 cloud: reconnecting in 5 s
+start (dev): config /etc/tempgrid/tuya-cloud.json, 2 device(s), 2 sensor(s), portal https://your-domain/
+cloud: connected to wss://mqe.tuyaeu.com:8285/ (topic event)
+sent    home-garage   21.5 C  battery 87 %  OK   (only with -v, or after a failure)
+FAILED  home-cellar    7.2 C  HTTP 403 'ERR k'
+cloud: unknown device bfzzzzzzzzzzzzzzzzzzzz (va_temperature=215, va_humidity=55) - add it to 'sensors' to forward it
+cloud: messages of type 'online' carry no readings - ignored (logged once per type)
+cloud: disconnected
+cloud: reconnecting in 5 s
 ```
 
+Log lines carry no time of their own: `logread` (OpenWrt) and `journalctl`
+(Linux) add it.
+
 Without `-v` only state changes and errors are logged, so a quiet log is
-normal. `OK skipped` means the portal accepted the request but did not store
-the temperature, because the sensor already has a sample from the last
+normal. Messages that are not status reports (devices going online or
+offline, renames and similar) are ignored; the first message of each type
+is logged once, with `-v` every one. `OK skipped` means the portal accepted
+the request but did not store the temperature, because the sensor already has a sample from the last
 `MIN_INTERVAL_MINUTES` (9 min by default).
 
 ## Rejected readings
@@ -328,7 +403,10 @@ the temperature, because the sensor already has a sample from the last
 - data point values that are not numbers (e.g. `battery_state` = `low`);
 - data points not configured (e.g. humidity), devices not listed in
   `sensors` (logged once per device);
-- messages that cannot be decrypted or parsed (logged, still acknowledged).
+- messages that cannot be decrypted or parsed (logged, still acknowledged);
+- messages that are not status reports (logged once per type);
+- samples that do not fit into the send queue (1000 samples) while the
+  portal is unreachable (`queue full ...`, then the number dropped).
 
 A battery level outside 0-100 is not rejected but limited to that range.
 
@@ -356,6 +434,7 @@ service first (see *Command line*).
 | `login refused, HTTP 401` | wrong `access_id` / `access_secret`, or `region` differs from the project's data center |
 | `login refused, HTTP 403` | Message Service not enabled in the project, or the IoT Core plan has expired (*Extend* it) |
 | `connected`, then nothing for a long time | wrong `environment` for the enabled messaging rule, rule without `statusReport`, or the devices have not reported yet; run with `-v` |
+| `messages of type '...' carry no readings` | normal for `online`, `offline`, `nameUpdate` and similar. If readings never arrive and only such lines appear, the messaging rule does not send status reports - check that its *BizCode* includes `statusReport` |
 | `unknown device ...` | add the device to `sensors` (see `tools/list_devices.py`) |
 | `dropped a temperature reported ... s ago (too old)` right after a reconnect | normal: messages kept by the cloud during the outage |
 | `message not processed: cannot decrypt the message` | the encryption in the Message Service settings is not AES-GCM, or a wrong `access_secret` |
@@ -369,9 +448,10 @@ service first (see *Command line*).
 | `FAILED ... HTTP 500 'ERR config'` or `'ERR db'` | a problem on the portal, reported after 3 attempts; the portal owner has to fix it |
 | `FAILED ... HTTP 503 'ERR setup'` | the portal is not installed yet, or its database is from another portal version |
 | `FAILED ... no connection` | portal unreachable after 3 attempts; samples older than `max_queue_delay_s` are dropped |
+| `queue full (1000 samples, portal unreachable)` | the portal has not answered for a long time; new samples are dropped until the queue empties, then `queue accepts samples again, N dropped ...` |
 | `tools/list_devices.py`: `Tuya error 1106` (permission deny) | wrong region, or the app account is not linked to the project |
 | `tools/list_devices.py`: `Tuya error 1004` (sign invalid) | wrong `access_id` / `access_secret` |
-| `thread '...' stopped unexpectedly - exiting` | an unexpected error, its traceback is just above in the log; systemd starts the collector again |
+| `thread '...' stopped unexpectedly - exiting` | an unexpected error, its traceback is just above in the log; procd / systemd starts the collector again |
 
 ## License
 

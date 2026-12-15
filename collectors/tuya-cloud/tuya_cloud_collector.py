@@ -22,8 +22,8 @@ Design rules:
   * every message is acknowledged, so the cloud does not deliver it again;
   * samples that waited in the queue longer than max_queue_delay_s are
     dropped for the same reason;
-  * if a worker thread dies, the whole process exits, so that systemd
-    starts it again instead of it running without sending.
+  * if a worker thread dies, the whole process exits, so that procd or
+    systemd starts it again instead of it running without sending.
 
 Usage:
   tuya_cloud_collector.py [--config FILE] [-v]   run continuously
@@ -44,18 +44,18 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
 
 try:
     import websocket
 except ImportError:
     websocket = None
 
+# pycryptodomex (module Cryptodome): small enough for OpenWrt, where it is
+# a regular package, and the same library tuya-local uses there.
 try:
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from Cryptodome.Cipher import AES
 except ImportError:
-    AESGCM = None
+    AES = None
 
 # No version number before 1.0.0 (development, the protocol may still change).
 VERSION = "dev"
@@ -108,8 +108,9 @@ PASSWORD_DIGEST_END = 24
 MESSAGE_KEY_START = 8
 MESSAGE_KEY_END = 24
 
-# AES-GCM messages start with a 12-byte nonce.
+# AES-GCM messages: a 12-byte nonce, the ciphertext, a 16-byte tag.
 AES_GCM_NONCE_BYTES = 12
+AES_GCM_TAG_BYTES = 16
 AES_BLOCK_BYTES = 16
 
 # Tuya message timestamps are in milliseconds; a few devices report seconds.
@@ -179,6 +180,9 @@ WATCHDOG_INTERVAL_S = 30
 # How many characters of an unexpected message are logged with -v.
 MESSAGE_LOG_LIMIT_CHARS = 300
 
+# Field of a message that names its type, e.g. "online" or "nameUpdate".
+MESSAGE_TYPE_FIELD = "bizCode"
+
 # Usual causes of a refused Message Service login, by HTTP status.
 HTTP_UNAUTHORIZED = 401
 HTTP_FORBIDDEN = 403
@@ -195,10 +199,11 @@ _log_lock = threading.Lock()
 
 
 def log(message):
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    """One log line, without a time of its own: procd (logread) and
+    journald add the time to every line."""
     # Several threads log at once; keep every line whole.
     with _log_lock:
-        print(f"{timestamp} {message}", flush=True)
+        print(message, flush=True)
 
 
 def format_temperature(temperature_c):
@@ -322,6 +327,7 @@ def load_config(path):
 
 
 def is_ssl_available():
+    # On OpenWrt the 'ssl' module comes from the separate python3-openssl package.
     try:
         import ssl  # noqa: F401
     except ImportError:
@@ -368,7 +374,9 @@ def validate_portal_url(url):
         log("warning: portal.url uses http:// - the key travels in clear text, use https://")
 
     if uses_https and not is_ssl_available():
-        raise ConfigError("'portal.url' uses https://, but Python has no 'ssl' module")
+        raise ConfigError(
+            "'portal.url' uses https://, but Python has no 'ssl' module "
+            "(OpenWrt: apk add python3-openssl)")
 
 
 def validate_portal_number(key, value):
@@ -595,15 +603,27 @@ class SampleSender(threading.Thread):
         self.dry_run = dry_run
         self.samples = queue.Queue(maxsize=QUEUE_SIZE)
         self.failing_sensors = set()
+        # Samples refused because the queue was full. Only submit() changes
+        # it, and submit() is called from the cloud thread alone.
+        self.overflow_count = 0
 
     def submit(self, sensor_name, temperature_c, battery_percent):
+        """Queues one sample. When the queue is full (the portal has been
+        unreachable for a long time), the sample is dropped: it would be
+        too old to send anyway. The first dropped sample is logged at once,
+        the total when the queue accepts samples again."""
         sample = Sample(time.monotonic(), sensor_name, temperature_c, battery_percent)
         try:
             self.samples.put_nowait(sample)
         except queue.Full:
-            # The portal has been unreachable for a long time; these samples
-            # would be too old to send anyway.
-            pass
+            if self.overflow_count == 0:
+                log(f"queue full ({QUEUE_SIZE} samples, portal unreachable) - dropping new samples")
+            self.overflow_count += 1
+            return
+
+        if self.overflow_count:
+            log(f"queue accepts samples again, {self.overflow_count} dropped while it was full")
+            self.overflow_count = 0
 
     def describe(self, sample):
         values = describe_values(sample.temperature_c, sample.battery_percent)
@@ -677,11 +697,13 @@ def decrypt_message_data(encrypted_base64, access_secret, uses_gcm):
     encrypted = base64.b64decode(encrypted_base64)
     if uses_gcm:
         nonce = encrypted[:AES_GCM_NONCE_BYTES]
-        ciphertext = encrypted[AES_GCM_NONCE_BYTES:]
-        return AESGCM(key).decrypt(nonce, ciphertext, None).decode()
+        ciphertext = encrypted[AES_GCM_NONCE_BYTES:-AES_GCM_TAG_BYTES]
+        tag = encrypted[-AES_GCM_TAG_BYTES:]
+        cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
+        # Raises ValueError when the tag does not match (wrong key, damage).
+        return cipher.decrypt_and_verify(ciphertext, tag).decode()
 
-    decryptor = Cipher(algorithms.AES(key), modes.ECB()).decryptor()
-    padded = decryptor.update(encrypted) + decryptor.finalize()
+    padded = AES.new(key, AES.MODE_ECB).decrypt(encrypted)
     padding_length = padded[-1]
     if 1 <= padding_length <= AES_BLOCK_BYTES:
         padded = padded[:-padding_length]
@@ -748,6 +770,7 @@ class CloudListener(threading.Thread):
         # (device id, code) -> timestamp of the last forwarded value
         self.last_timestamps = {}
         self.reported_unknown = set()
+        self.reported_message_types = set()
         self.reconnect_delay = RECONNECT_DELAY_MIN_S
 
     def run(self):
@@ -803,10 +826,7 @@ class CloudListener(threading.Thread):
         device_id = content.get("devId")
         status_items = content.get("status")
         if not device_id or not isinstance(status_items, list):
-            # Online/offline notices, device renames and similar events.
-            if self.verbose:
-                text = json.dumps(content, ensure_ascii=False)[:MESSAGE_LOG_LIMIT_CHARS]
-                log(f"cloud: other message {text}")
+            self.report_other_message(content)
             return
 
         if self.verbose:
@@ -867,11 +887,27 @@ class CloudListener(threading.Thread):
             return False
         self.last_timestamps[key] = timestamp_ms
 
-        age_s = (now_ms - timestamp_ms) // MILLISECONDS_PER_SECOND
-        if age_s * MILLISECONDS_PER_SECOND > self.max_reading_age_ms:
+        age_ms = now_ms - timestamp_ms
+        if age_ms > self.max_reading_age_ms:
+            age_s = age_ms // MILLISECONDS_PER_SECOND
             log(f"{reading.sensor_name}: dropped a {reading.kind} reported {age_s} s ago (too old)")
             return False
         return True
+
+    def report_other_message(self, content):
+        """A message that is not a status report: online/offline notices,
+        device renames and similar events. Each type is logged once, so a
+        message format that the collector does not read is noticed even
+        without -v; with -v every such message is logged."""
+        if self.verbose:
+            text = json.dumps(content, ensure_ascii=False)[:MESSAGE_LOG_LIMIT_CHARS]
+            log(f"cloud: other message {text}")
+
+        message_type = describe_message_type(content)
+        if message_type in self.reported_message_types:
+            return
+        self.reported_message_types.add(message_type)
+        log(f"cloud: messages of type {message_type} carry no readings - ignored (logged once per type)")
 
     def report_unknown_device(self, device_id, status_items):
         """Logs the first report of each device that is not in the config;
@@ -886,14 +922,27 @@ class CloudListener(threading.Thread):
         log(f"cloud: unknown device {device_id} ({', '.join(codes)}) - add it to 'sensors' to forward it")
 
 
+def describe_message_type(content):
+    """Short name of a message type for the log: its bizCode, e.g. 'online',
+    or the list of its fields when it has none."""
+    message_type = content.get(MESSAGE_TYPE_FIELD)
+    if isinstance(message_type, str) and message_type:
+        return f"'{message_type}'"
+    field_names = ",".join(sorted(str(name) for name in content))
+    return f"without {MESSAGE_TYPE_FIELD} (fields: {field_names})"
+
+
 def describe_connection_error(error):
     """Log text of a WebSocket error, with a hint for the usual causes. A
     refused login is shortened to its HTTP status (the library's own text
-    holds all response headers)."""
-    status_code = getattr(error, "status_code", None)
-    if not status_code:
+    holds all response headers). Other errors, e.g. a connection closed by
+    the cloud, keep their own text: websocket-client also puts the WebSocket
+    close code (1000, 1006, ...) into 'status_code' of those."""
+    is_refused_login = isinstance(error, websocket.WebSocketBadStatusException)
+    if not is_refused_login:
         text = str(error) or type(error).__name__
         return text.splitlines()[0]
+    status_code = error.status_code
     hint = LOGIN_ERROR_HINTS.get(status_code, "")
     return f"login refused, HTTP {status_code}{hint}"
 
@@ -947,8 +996,8 @@ def check_modules():
     missing = []
     if websocket is None or not hasattr(websocket, "WebSocketApp"):
         missing.append("websocket-client")
-    if AESGCM is None:
-        missing.append("cryptography")
+    if AES is None:
+        missing.append("pycryptodomex")
     if missing:
         sys.exit(f"Python modules missing: {', '.join(missing)} (see README.md).")
 
@@ -1004,7 +1053,7 @@ def main():
         log("stopped")
         return
 
-    # Exit with an error, so that systemd starts the collector again.
+    # Exit with an error, so that procd / systemd starts the collector again.
     log(f"thread '{stopped_thread.name}' stopped unexpectedly - exiting")
     sys.exit(1)
 

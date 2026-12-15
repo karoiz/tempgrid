@@ -189,11 +189,12 @@ Command line:
 
 | Option | Meaning |
 | --- | --- |
-| `--config FILE` | config file |
+| `-c`, `--config FILE` | config file |
 | `--list-ports` | list USB serial ports with their USB IDs and port paths |
 | `--once` | read one fresh frame per sensor, send it and exit (exit status 1 when not sent) |
 | `--dry-run` | print what would be sent instead of sending |
-| `-v` | log every frame, discarded line and sent sample |
+| `-v`, `--verbose` | log every frame, discarded line and sent sample |
+| `--version` | print the version and exit |
 
 Stop the service before using `--once`: two processes must not read one port.
 

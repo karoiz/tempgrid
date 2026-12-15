@@ -62,6 +62,8 @@ BATTERY_PERCENT_CODES = ("battery_percentage", "va_battery", "residual_electrici
 
 SENSOR_NAME_MAX_LENGTH = 40
 DEFAULT_SENSOR_NAME = "sensor"
+# Two devices with the same name get "-2", "-3", ... appended.
+FIRST_DUPLICATE_NUMBER = 2
 
 # Letters that Unicode normalization (NFKD) does not split into a base letter
 # and a diacritic, so they need an explicit ASCII replacement.
@@ -207,13 +209,18 @@ def check_python_version():
         sys.exit(f"Python {required} or newer is required, this is Python {current}.")
 
 
-def cloud_from_config(config_path):
+def read_config(config_path):
     try:
         with open(config_path, encoding="utf-8") as config_file:
             config = json.load(config_file)
     except (OSError, ValueError) as error:
         sys.exit(f"Cannot read {config_path}: {error}")
+    if not isinstance(config, dict):
+        sys.exit(f"{config_path} must contain a JSON object.")
+    return config
 
+
+def cloud_from_config(config):
     tuya = config.get("tuya")
     if not isinstance(tuya, dict) or not tuya.get("access_id") or not tuya.get("access_secret"):
         sys.exit("The config needs 'tuya.access_id' and 'tuya.access_secret'.")
@@ -253,13 +260,53 @@ def to_ascii(text):
     return decomposed.encode("ascii", "ignore").decode()
 
 
-def suggested_name(device_name, code, is_only_temperature):
-    """A portal name made of the device name (and the code when a device
-    has several temperatures): lowercase, words joined with hyphens."""
-    text = device_name if is_only_temperature else f"{device_name} {code}"
+def name_prefix_of(config):
+    name_prefix = config.get("name_prefix", "")
+    if not isinstance(name_prefix, str):
+        return ""
+    return name_prefix
+
+
+def to_name_words(text):
+    """Text as lowercase ASCII words joined with hyphens."""
     words = re.findall(r"[a-z0-9]+", to_ascii(text).lower())
-    name = "-".join(words)[:SENSOR_NAME_MAX_LENGTH].strip("-")
-    return name or DEFAULT_SENSOR_NAME
+    return "-".join(words)
+
+
+def suggested_name(device_name, code, is_only_temperature, max_length):
+    """A sensor name made of the device name, and of the code when a device
+    has several temperatures: lowercase, words joined with hyphens, at most
+    max_length characters. A name that is too long loses the end of the
+    device name, never the code, so the sensors of one device stay apart."""
+    device_part = to_name_words(device_name)
+    if is_only_temperature:
+        name = device_part[:max_length].strip("-")
+        return name or DEFAULT_SENSOR_NAME
+
+    code_part = to_name_words(code)[:max_length].strip("-")
+    device_length = max_length - len(code_part) - len("-")
+    device_part = device_part[:max(device_length, 0)].strip("-")
+    if not device_part:
+        return code_part or DEFAULT_SENSOR_NAME
+    return f"{device_part}-{code_part}"
+
+
+def make_names_unique(entries, max_length):
+    """Appends -2, -3, ... to repeated names (e.g. two devices called
+    'Thermometer'), shortening the name so that it still fits; the
+    collector refuses to start with two sensors of the same name."""
+    used_names = set()
+    for entry in entries:
+        base_name = entry["name"]
+        name = base_name
+        number = FIRST_DUPLICATE_NUMBER
+        while name in used_names:
+            suffix = f"-{number}"
+            kept_length = max(max_length - len(suffix), 1)
+            name = base_name[:kept_length].strip("-") + suffix
+            number += 1
+        used_names.add(name)
+        entry["name"] = name
 
 
 def format_report_time(time_ms):
@@ -268,7 +315,7 @@ def format_report_time(time_ms):
     return time.strftime(" (%Y-%m-%d %H:%M)", time.localtime(time_ms / MILLISECONDS_PER_SECOND))
 
 
-def describe_device(cloud, device):
+def describe_device(cloud, device, max_name_length):
     """Prints one device and returns its suggested 'sensors' entries."""
     device_id = device["id"]
     device_name = device.get("name") or device_id
@@ -302,7 +349,7 @@ def describe_device(cloud, device):
     is_only_temperature = len(temperature_codes) == 1
     for code in temperature_codes:
         entries.append({
-            "name": suggested_name(device_name, code, is_only_temperature),
+            "name": suggested_name(device_name, code, is_only_temperature, max_name_length),
             "device_id": device_id,
             "temperature_code": code,
             "scale": scales.get(code, 1),
@@ -312,12 +359,14 @@ def describe_device(cloud, device):
     return entries
 
 
-def print_sensors_block(entries):
+def print_sensors_block(entries, name_prefix):
     print("=" * 78)
     if not entries:
         print("No temperature data points found.")
         return
     print("Suggested 'sensors' block - check the names and scales, remove what you do not need:")
+    if name_prefix:
+        print(f"(names without the name_prefix '{name_prefix}', which the collector adds)")
     print()
     lines = [f"    {json.dumps(entry, ensure_ascii=False)}" for entry in entries]
     print('  "sensors": [')
@@ -328,7 +377,11 @@ def print_sensors_block(entries):
 def main():
     arguments = parse_arguments()
     check_python_version()
-    cloud = cloud_from_config(arguments.config)
+    config = read_config(arguments.config)
+    cloud = cloud_from_config(config)
+    name_prefix = name_prefix_of(config)
+    # The portal name is name_prefix + name; keep it within the portal's limit.
+    max_name_length = max(SENSOR_NAME_MAX_LENGTH - len(name_prefix), 1)
 
     try:
         devices = cloud.list_devices()
@@ -345,8 +398,9 @@ def main():
 
     entries = []
     for device in devices:
-        entries.extend(describe_device(cloud, device))
-    print_sensors_block(entries)
+        entries.extend(describe_device(cloud, device, max_name_length))
+    make_names_unique(entries, max_name_length)
+    print_sensors_block(entries, name_prefix)
 
 
 if __name__ == "__main__":
