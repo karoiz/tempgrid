@@ -52,6 +52,6 @@ composer cs-fix       # fixes it
 
 ## License
 
-Copyright © 2026 Karol Dudek <karoiz@sli.pl>
+Copyright (C) 2026 Karol Dudek
 
 [AGPL-3.0](LICENSE). If you run a modified portal as a network service, you must make your changes available to its users.
