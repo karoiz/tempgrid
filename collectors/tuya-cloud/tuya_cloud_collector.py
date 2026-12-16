@@ -57,8 +57,8 @@ try:
 except ImportError:
     AES = None
 
-# No version number before 1.0.0 (development, the protocol may still change).
-VERSION = "dev"
+# Release of TempGrid (one version for the whole repository, see CHANGELOG.md).
+VERSION = "1.0.0"
 
 MINIMUM_PYTHON_VERSION = (3, 13)
 

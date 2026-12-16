@@ -381,7 +381,7 @@ second one receives nothing.
 ### Logs
 
 ```
-start (dev): config /etc/tempgrid/tuya-cloud.json, 2 device(s), 2 sensor(s), portal https://your-domain/
+start (1.0.0): config /etc/tempgrid/tuya-cloud.json, 2 device(s), 2 sensor(s), portal https://your-domain/
 cloud: connected to wss://mqe.tuyaeu.com:8285/ (topic event)
 sent    home-garage   21.5 C  battery 87 %  OK   (only with -v, or after a failure)
 FAILED  home-cellar    7.2 C  HTTP 403 'ERR k'

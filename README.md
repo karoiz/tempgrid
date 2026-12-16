@@ -2,7 +2,7 @@
 
 Lightweight, generic temperature monitoring. Independent **collectors** gather temperature readings (and battery levels, where the source reports them) from any source and send them to a simple PHP **portal** that stores them and publishes charts on a public page.
 
-> **Status: before 1.0.0, in testing.** The protocol, the database layout and the configuration may still change without backward compatibility. Compatibility will be kept from version 1.0.0 on.
+![TempGrid portal: charts of two sensors from the last 24 hours, one of them with its battery level](docs/images/portal.png)
 
 ## Architecture
 
@@ -33,6 +33,8 @@ Collectors do not depend on each other or on portal internals – only on the pr
 
 Each collector has an installer for every platform it supports (`install/`). The installers never enable autostart: starting the service at boot is a deliberate step for the admin.
 
+Tested devices, with photos and the collectors that read them: [docs/devices.md](docs/devices.md).
+
 New collectors start from [`collectors/_template`](collectors/_template/README.md).
 
 ## Getting started
@@ -55,6 +57,8 @@ composer cs-fix       # fixes it
 
 - [Protocol: sending samples and reading data](docs/protocol.md)
 - [Portal](portal/README.md)
+- [Tested devices](docs/devices.md)
+- [Changes between versions](CHANGELOG.md)
 
 ## License
 

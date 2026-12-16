@@ -29,6 +29,8 @@ defined('BATTERY_LOW_PERCENT')    || define('BATTERY_LOW_PERCENT', 20);
 defined('BATTERY_MIDDLE_PERCENT') || define('BATTERY_MIDDLE_PERCENT', 50);
 
 // ===================== CONSTANTS =====================
+// Release of TempGrid (one version for the whole repository, see CHANGELOG.md).
+const TEMPGRID_VERSION = '1.0.0';
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_DAY = 86400;
 const TEMPERATURE_MIN = -100;
@@ -72,9 +74,8 @@ const CLEANUP_ONE_IN = 300;
 const DATABASE_BUSY_TIMEOUT_MILLISECONDS = 5000;
 // Version of the database layout, stored in the database file (PRAGMA user_version) by the installer;
 // a database of another version is reported instead of being used.
-// Before 1.0.0 it stays 0 and the layout may change freely: delete the database and install anew.
-// It becomes 1 with release 1.0.0 and is raised on every later change of create_database_schema().
-const DATABASE_SCHEMA_VERSION = 0;
+// Raise it on every change of create_database_schema() and describe the change in CHANGELOG.md.
+const DATABASE_SCHEMA_VERSION = 1;
 
 // Installer.
 const MINIMUM_PHP_VERSION = '8.3.0';

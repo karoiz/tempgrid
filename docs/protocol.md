@@ -1,7 +1,5 @@
 # TempGrid – sample protocol
 
-> Before version 1.0.0 this protocol may change without backward compatibility.
-
 ## Overview
 
 A new sample is sent with a single HTTP request to the server's home page, with parameters `k` (key), `s` (sensor name) and the values: `t` (temperature), `b` (battery level) or both. The server stores the sample with its own receive time and replies with the short text `OK`.

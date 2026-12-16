@@ -81,7 +81,9 @@ SQLite file (`DB_PATH`):
 
 `ts` is Unix time in seconds. Samples cannot be edited or deleted through the protocol – do it manually in the database, e.g. with the `sqlite3` command-line tool.
 
-The installer stores the version of the database layout in the file (`PRAGMA user_version`). When the portal finds a database of another version, the page says so and samples are answered with `503 ERR setup`. Before version 1.0.0 the version stays 0 while the layout may still change: after an update that changes it, delete the database file and open the portal to install it anew.
+The installer stores the version of the database layout in the file (`PRAGMA user_version`). When the portal finds a database of another version, the page says so and samples are answered with `503 ERR setup`. Every change of the layout raises this version and is described in [CHANGELOG.md](../CHANGELOG.md) together with the steps to update an existing database.
+
+The portal's version (`TEMPGRID_VERSION` in `src/settings.php`) is shown on the installer page and in the `generator` meta tag of every page.
 
 Every response of the portal carries `X-Content-Type-Options: nosniff`, so browsers use its declared type and never guess another one.
 

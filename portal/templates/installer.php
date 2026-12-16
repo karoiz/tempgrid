@@ -16,6 +16,7 @@ if (!defined('PORTAL_DIRECTORY')) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="generator" content="TempGrid <?= html(TEMPGRID_VERSION) ?>">
 <title><?= html(PAGE_TITLE) ?> – <?= html(ui_text('installTitle')) ?></title>
 <link rel="stylesheet" href="<?= html(asset_url('base.css')) ?>">
 <link rel="stylesheet" href="<?= html(asset_url('installer.css')) ?>">
@@ -23,6 +24,7 @@ if (!defined('PORTAL_DIRECTORY')) {
 <body>
 <header>
   <h1><?= html(PAGE_TITLE) ?> – <?= html(ui_text('installTitle')) ?></h1>
+  <span class="page-info">TempGrid <?= html(TEMPGRID_VERSION) ?></span>
 </header>
 <main>
 

@@ -367,7 +367,7 @@ connection (see *Observed device behaviour* in [docs/DESIGN.md](docs/DESIGN.md))
 ### Logs
 
 ```
-start (dev): config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal https://your-domain/
+start (1.0.0): config /etc/tempgrid/tuya-local.json, 1 gateway(s), 4 sensor(s), portal https://your-domain/
 weather-station: connected to 192.168.1.50
 sent    home-garage        -0.4 C  OK              (only with -v, or after a failure)
 sent    home-garage      battery 64 %  OK         (only with -v, or after a failure)

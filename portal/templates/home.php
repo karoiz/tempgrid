@@ -15,6 +15,7 @@ if (!defined('PORTAL_DIRECTORY')) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="TempGrid <?= html(TEMPGRID_VERSION) ?>">
 <title><?= html($pageTitle) ?></title>
 <link rel="stylesheet" href="<?= html(asset_url('base.css')) ?>">
 <link rel="stylesheet" href="<?= html(asset_url('home.css')) ?>">
