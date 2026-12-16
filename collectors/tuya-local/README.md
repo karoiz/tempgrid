@@ -72,7 +72,7 @@ right after a connection is made are cached ones and are never sent (see
   gateway keys*).
 - A TempGrid portal URL and its `API_KEY`.
 
-Tested with Wi-Fi weather stations. A Tuya Zigbee gateway should work the
+Tested with Wi-Fi weather stations (see [tested devices](../../docs/devices.md)). A Tuya Zigbee gateway should work the
 same way with `temperature_dp` and `scale` set for its sensors, but this has
 not been tested yet.
 

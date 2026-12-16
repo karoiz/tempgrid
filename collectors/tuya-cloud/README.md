@@ -16,6 +16,8 @@ Tuya gateways reachable on the local network (e.g. Wi-Fi weather stations
 with 433 MHz sensors) are better served by the `tuya-local` collector: it
 needs no cloud account and keeps working when the internet connection fails.
 
+Devices tested with this collector are listed in [tested devices](../../docs/devices.md).
+
 ## Data source
 
 The collector uses a cloud project on the **Tuya IoT Platform** with your
