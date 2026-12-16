@@ -26,9 +26,13 @@ repeated here.
    A backlog after an outage is lost on purpose.
 5. **One listener thread per gateway**, each with its own persistent
    connection and reconnect loop.
-6. **Reconnecting with a growing back-off.** Repeated rapid reconnects were
-   followed by a station hang (see *Observed device behaviour*); slower
-   retries are gentler.
+6. **Reconnecting with a growing back-off - but not to an unreachable
+   gateway.** Repeated rapid reconnects were followed by a station hang
+   (see *Observed device behaviour*); slower retries are gentler. A gateway
+   that cannot be reached at all (tinytuya Err 901 / 905: switched off, out
+   of Wi-Fi range) is tried every 30 s instead: a failed TCP connection
+   costs it nothing, and with the full back-off the collector came back up
+   to 5 min after the station did.
 7. **The old connection is closed before a new one is opened.** A gateway
    accepts very few local clients, so a connection left open until garbage
    collection could block the next one.
@@ -68,6 +72,19 @@ repeated here.
     would not notice. So the main thread checks them regularly and exits
     with code 1 when one has stopped; procd / systemd then start a fresh
     process.
+17. **A connection silent for 60 s is dead.** The heartbeat is sent without
+    waiting for its answer, so a station that was switched off went
+    unnoticed until TCP gave up, about 15 min later. The collector now
+    watches every message from the gateway, the empty answer to a heartbeat
+    included (tinytuya's `raw_recv`, since `receive()` returns `None` for it
+    as for a timeout), and reconnects after 60 s without any. tinytuya also
+    opens a new socket by itself after a network error; the collector
+    treats that as a lost connection, so that every drop is logged.
+18. **Connection errors are logged once.** A gateway that stays unreachable
+    would add a line every 30 s; the same error repeated is logged only with
+    `-v`, and the next `connected` line says how long the gateway was gone.
+    A lost connection (`disconnected`) and a failed attempt to open one
+    (`cannot connect`) are told apart.
 
 ## Observed device behaviour
 
@@ -83,6 +100,19 @@ It recovered after all clients were stopped for a while (no power cycle was
 possible on site). Remote recovery: stop the clients; if needed, force a
 Wi-Fi reconnect from the OpenWrt access point (`ubus ... del_client` with
 `ban_time`), or power the station from a switchable outlet.
+
+**A faulty sensor floods the station.** A sensor with water inside
+(16 Dec 2026, a WL-TH6R damaged during a teardown) transmitted without a
+pause, with a nonsense humidity of 6 %. The station pushed that one report
+every 2-3 s, the other sensors no longer got through, and after 15-30 s the
+local connection broke with "Unexpected Payload from Device" - again and
+again, also after power-cycling the station and the router. Taking the
+batteries out of the sensor ended it at once.
+
+**A switched-off station** (same day): with the earlier receive logic the
+collector noticed it only after about 15 min, when TCP gave up, and with the
+growing back-off it reconnected up to 5 min after the station was back
+(design decisions 6 and 17).
 
 **Data points of the weather station.** Besides temperature (DP 1) and
 battery level (DP 4), the station reports humidity (DP 2) and, for its own
@@ -166,11 +196,12 @@ overlay), `df` of `/overlay`:
 ## Testing without hardware
 
 The logic can be tested without a gateway: replace `tinytuya.Device` with a
-stub (`status()`, `receive()`, `heartbeat()`, `close()`) that returns
-messages like a real station, and point `portal.url` at a local HTTP server
+stub (`status()`, `receive()`, `heartbeat()`, `close()`, and the `socket`
+and `raw_recv` attributes) that returns messages like a real station, and point `portal.url` at a local HTTP server
 that answers like the portal (200 `OK` / `OK skipped`, 301, 400 `ERR t`,
 403 `ERR k`, 500 `ERR db`, 503 `ERR setup`). This covers the config checks,
 forwarding, unknown `cid`s, retries and their absence, dropping of late
-samples, several gateways at once, the watchdog and `--check` / `--dry-run`.
+samples, several gateways at once, the watchdog, a silent or unreachable
+gateway and `--check` / `--dry-run`.
 Only the real protocol, the keys and the station's own behaviour need the
 hardware.

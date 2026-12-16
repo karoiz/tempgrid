@@ -54,7 +54,9 @@ right after a connection is made are cached ones and are never sent (see
   or HTTP 5xx; no retry and no redirect following after 3xx or 4xx (see the
   [protocol](../../docs/protocol.md)). Late samples are dropped instead of
   being stored with a wrong timestamp.
-- Reconnects with growing back-off (30 s ... 300 s).
+- Notices a gateway that stops answering within 60 s, tries an unreachable
+  gateway again every 30 s and reconnects with growing back-off
+  (30 s ... 300 s) after other errors.
 - Small footprint: runs on an OpenWrt router (Python + tinytuya take about 10 MB of flash).
 - Diagnostic modes: `--check`, `--dry-run`, `-v`.
 - Watchdog: if an internal thread stops on an unexpected error, the process
@@ -373,14 +375,18 @@ sent    home-garage        -0.4 C  OK              (only with -v, or after a fai
 sent    home-garage      battery 64 %  OK         (only with -v, or after a failure)
 FAILED  home-cellar           1 C  HTTP 403 'ERR k'
 weather-station: unknown sensor cid=AB9917 (2.1 C) - add it to 'sensors' to forward it
-weather-station: disconnected (...), retry in 30 s
+weather-station: disconnected (no response for 60 s), retry in 30 s
+weather-station: cannot connect (Network Error: Unable to Connect), retry in 30 s
+weather-station: connected to 192.168.1.50 (after 25 min without a connection)
 ```
 
 Log lines carry no time of their own: `logread` (OpenWrt) and `journalctl`
 (Linux) add it.
 
 Without `-v` only state changes and errors are logged, so a quiet log is
-normal. `OK skipped` means the portal accepted the request but did not store
+normal. A failed connection attempt is logged once; while the same error repeats
+it is not logged again (with `-v` every attempt is), and the next
+`connected` line says how long the gateway was unreachable. `OK skipped` means the portal accepted the request but did not store
 the temperature, because the sensor already has a sample from the last
 `MIN_INTERVAL_MINUTES` (9 min by default).
 
@@ -417,6 +423,9 @@ with `-v` and wait for the line `sent    test-tuya-local ... OK`; this checks
 | `warning: portal.url uses http://` | the key travels in clear text - use `https://` |
 | `connected`, then nothing for minutes | normal: sensors transmit about every 5 min and only fresh pushes are forwarded. Use `-v` to see readings. |
 | `unknown sensor cid=...` | add the cid to `sensors` |
+| `cannot connect (Network Error: Unable to Connect)` or `(... Device Unreachable)` | the gateway is switched off, out of Wi-Fi range or at another address; the collector tries again every 30 s and logs `connected ... (after ...)` when it is back. A fixed DHCP lease keeps the address stable |
+| `disconnected (no response for 60 s)` | the gateway stopped answering, e.g. it was switched off or lost Wi-Fi; see the row above |
+| `disconnected (Unexpected Payload from Device)` repeatedly; with `-v` the same reading of one sensor every few seconds | a faulty sensor transmits without a pause (seen with water inside a sensor): the station repeats its report, the other sensors no longer get through and the local connection breaks. Take the batteries out of that sensor. The same error without the repeated readings: a second local client (see *Observed device behaviour* in [docs/DESIGN.md](docs/DESIGN.md)) |
 | a station stops answering locally **and** in the cloud, ping still works | the station's Wi-Fi module hung (seen after many concurrent / repeated connection attempts). Stop all clients and wait 10-15 min; if it does not recover, power-cycle it, or force a Wi-Fi reconnect from an OpenWrt AP: `ubus call hostapd.<iface> del_client '{"addr":"<mac>","reason":1,"deauth":true,"ban_time":120000}'` |
 | `FAILED ... HTTP 301 - the portal redirects` | `portal.url` is not the portal's exact address, e.g. `http://` instead of `https://`, `www.` added or missing, or a missing trailing `/`. Redirects are not followed and the sample is not retried |
 | `FAILED ... HTTP 403 'ERR k'` | `portal.api_key` differs from the portal's `API_KEY` |

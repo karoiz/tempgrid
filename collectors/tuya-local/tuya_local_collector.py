@@ -24,6 +24,8 @@ Design rules (see docs/DESIGN.md for the reasoning):
     dropped, because the portal timestamps samples on arrival;
   * one connection per gateway - Tuya devices accept very few local
     clients, so nothing else should talk to the gateway at the same time;
+  * a connection that brings no message for NO_RESPONSE_LIMIT_S, not even
+    the answer to a heartbeat, is taken as dead and opened again;
   * if a worker thread dies, the whole process exits, so that procd or
     systemd starts it again instead of it running without sending.
 
@@ -158,8 +160,24 @@ PORTAL_MAXIMUMS = {
 # Settings that must be whole numbers; the others may have a decimal part.
 PORTAL_INTEGER_SETTINGS = {"attempts"}
 
+# Reconnecting after an error of a reachable gateway: the delay doubles
+# from MIN to MAX, because rapid reconnects can hang a station.
 RECONNECT_DELAY_MIN_S = 30
 RECONNECT_DELAY_MAX_S = 300
+# A gateway that cannot be reached at all (switched off, out of Wi-Fi range)
+# is tried again at this fixed interval: a failed TCP connection costs it
+# nothing, and the collector reconnects soon after the gateway is back.
+UNREACHABLE_RETRY_DELAY_S = 30
+# tinytuya error codes meaning that the gateway could not be reached:
+# 901 "Unable to Connect" and 905 "Device Unreachable".
+TINYTUYA_UNREACHABLE_ERRORS = {"901", "905"}
+# A connection that brings no message at all for this long - not even the
+# answer to a heartbeat - is taken as dead. Without this check a gateway
+# that was switched off is noticed only when TCP gives up, after ~15 min.
+NO_RESPONSE_LIMIT_S = 60
+# Durations in the log are given in seconds below this, in minutes above.
+DURATION_IN_MINUTES_FROM_S = 120
+SECONDS_PER_MINUTE = 60
 QUEUE_SIZE = 1000
 
 # How often the main thread checks that the worker threads are still alive.
@@ -175,6 +193,13 @@ def log(message):
     # Several threads log at once; keep every line whole.
     with _log_lock:
         print(message, flush=True)
+
+
+def format_duration(seconds):
+    """A duration for the log: '45 s', or '12 min' from 2 minutes on."""
+    if seconds < DURATION_IN_MINUTES_FROM_S:
+        return f"{round(seconds)} s"
+    return f"{round(seconds / SECONDS_PER_MINUTE)} min"
 
 
 def format_temperature(temperature_c):
@@ -583,6 +608,35 @@ class SampleSender(threading.Thread):
 # Tuya gateway
 # --------------------------------------------------------------------------
 
+class GatewayUnreachable(Exception):
+    """The gateway could not be reached: switched off, out of Wi-Fi range
+    or at another address."""
+
+
+def raise_tinytuya_error(response):
+    """Raises the error of a tinytuya error response ({'Err': ..., 'Error': ...}):
+    GatewayUnreachable when the gateway could not be reached, otherwise
+    ConnectionError."""
+    error_code = str(response.get("Err"))
+    error_text = response.get("Error") or f"tinytuya error {error_code}"
+    if error_code in TINYTUYA_UNREACHABLE_ERRORS:
+        raise GatewayUnreachable(error_text)
+    raise ConnectionError(error_text)
+
+
+def received_any_message(device):
+    """Whether the last receive() got any message from the gateway.
+
+    receive() returns None both after a timeout and after the empty answer
+    to a heartbeat; only tinytuya's raw_recv (the raw messages of its last
+    exchange) tells them apart. If a tinytuya version lacks it, the check is
+    skipped (True), so that a working connection is never dropped."""
+    raw_messages = getattr(device, "raw_recv", None)
+    if raw_messages is None:
+        return True
+    return len(raw_messages) > 0
+
+
 def open_gateway(gateway_config):
     return tinytuya.Device(
         gateway_config["device_id"],
@@ -609,18 +663,64 @@ class GatewayListener(threading.Thread):
         self.verbose = verbose
         self.reported_unknown = set()
         self.reconnect_delay = RECONNECT_DELAY_MIN_S
+        # Connection state, so that only its changes are logged.
+        self.connected = False
+        # Since when the gateway has had no connection (monotonic time);
+        # None while connected and before the first connection attempt.
+        self.disconnected_since = None
+        # Failed connection attempts since the connection was lost.
+        self.failed_attempts = 0
+        # The last logged connection error: the same error repeated is
+        # logged again only with -v.
+        self.last_logged_error = None
 
     def run(self):
         while True:
             try:
                 self.listen()
+            except GatewayUnreachable as error:
+                delay = UNREACHABLE_RETRY_DELAY_S
+                self.report_connection_error(error, delay)
             except Exception as error:
                 delay = self.reconnect_delay
-                log(f"{self.label}: disconnected ({error}), retry in {delay} s")
-                time.sleep(delay)
+                self.report_connection_error(error, delay)
                 # Back off: a struggling gateway recovers better when it is
                 # not hammered with new connection attempts.
                 self.reconnect_delay = min(delay * 2, RECONNECT_DELAY_MAX_S)
+            time.sleep(delay)
+
+    def report_connection_error(self, error, delay):
+        """Logs a lost connection always, a failed connection attempt only
+        when its error differs from the previous one (every one with -v)."""
+        error_text = str(error)
+        if self.connected:
+            self.connected = False
+            self.disconnected_since = time.monotonic()
+            self.last_logged_error = error_text
+            log(f"{self.label}: disconnected ({error_text}), retry in {delay} s")
+            return
+        if self.disconnected_since is None:
+            self.disconnected_since = time.monotonic()
+        self.failed_attempts += 1
+        if error_text == self.last_logged_error and not self.verbose:
+            return
+        self.last_logged_error = error_text
+        log(f"{self.label}: cannot connect ({error_text}), retry in {delay} s")
+
+    def report_connected(self):
+        message = f"{self.label}: connected to {self.config['address']}"
+        # The time without a connection is worth a mention only when the
+        # gateway could not be reached for a while, not after a reconnect
+        # that succeeded at once.
+        if self.failed_attempts > 0:
+            downtime_s = time.monotonic() - self.disconnected_since
+            message += f" (after {format_duration(downtime_s)} without a connection)"
+        log(message)
+        self.connected = True
+        self.disconnected_since = None
+        self.failed_attempts = 0
+        self.last_logged_error = None
+        self.reconnect_delay = RECONNECT_DELAY_MIN_S
 
     def listen(self):
         device = open_gateway(self.config)
@@ -635,24 +735,37 @@ class GatewayListener(threading.Thread):
         # The status call only verifies the connection. Its values are cached
         # by the gateway and are intentionally NOT forwarded as samples.
         status = device.status()
+        if status and "Error" in status:
+            raise_tinytuya_error(status)
         if not status or "dps" not in status:
             raise ConnectionError(f"no valid status: {status}")
-        log(f"{self.label}: connected to {self.config['address']}")
-        self.reconnect_delay = RECONNECT_DELAY_MIN_S
+        self.report_connected()
 
+        # After a network error tinytuya silently opens a new socket. The
+        # collector notices that and reconnects itself, so that every lost
+        # connection shows in the log.
+        connection_socket = getattr(device, "socket", None)
+        last_message_time = time.monotonic()
         while True:
             message = device.receive()
+            if message:
+                self.handle_message(message)
+            if getattr(device, "socket", None) is not connection_socket:
+                raise ConnectionError("connection lost")
+            now = time.monotonic()
+            if received_any_message(device):
+                last_message_time = now
+            elif now - last_message_time >= NO_RESPONSE_LIMIT_S:
+                raise ConnectionError(f"no response for {NO_RESPONSE_LIMIT_S} s")
             if not message:
                 device.heartbeat()
-                continue
-            self.handle_message(message)
 
     def handle_message(self, message):
         if "Error" in message:
             if str(message.get("Err")) == TINYTUYA_ERR_INVALID_JSON:
                 # A single malformed message is not a broken connection.
                 return
-            raise ConnectionError(message["Error"])
+            raise_tinytuya_error(message)
 
         data = message.get("data") or {}
         data_points = data.get("dps") or message.get("dps")
