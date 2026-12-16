@@ -2,11 +2,11 @@
 
 All notable changes to TempGrid – the protocol, the portal and the collectors – are documented in this file. One version number covers the whole repository.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Versions follow [Semantic Versioning](https://semver.org/): a change that breaks the protocol, the reading API, the database layout or the configuration raises the major version; new features raise the minor version; fixes raise the patch version.
 
 ## [1.0.0] - 2026-12-16
 
-First stable release. From this version on, the protocol, the reading API, the database layout and the configuration stay backward compatible within 1.x.
+First stable release.
 
 ### Added
 
